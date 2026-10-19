@@ -118,6 +118,7 @@ export interface CatalogFranchise {
   posterPath: string;
   backdropPath: string;
   totalEpisodes: number;
+  logoUrl?: string;
   seasons: CatalogSeason[];
 }
 
