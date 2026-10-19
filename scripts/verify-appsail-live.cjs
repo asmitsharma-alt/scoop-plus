@@ -9,8 +9,8 @@ const { chromium } = require('playwright');
   });
   const page = await context.newPage();
 
-  // Test Movie 01 Nobita's Dinosaur
-  const url = 'https://scoop-plus.vercel.app/?franchise=doraemon_movies&s=1&e=1&id=doraemon_m1_1';
+  // Test Movie 01 Nobita's Dinosaur (episodeNumber: 2, id: doraemon_movie_2)
+  const url = 'https://scoop-plus.vercel.app/?franchise=doraemon_movies&s=1&e=2&id=doraemon_movie_2';
   console.log(`Navigating to: ${url}`);
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
