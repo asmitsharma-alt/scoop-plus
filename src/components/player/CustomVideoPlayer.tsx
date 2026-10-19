@@ -1047,6 +1047,18 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
                   </Button>
                 </div>
               </>
+            ) : asset.fileId?.startsWith('local-') ? (
+              <>
+                <h3 className="text-lg font-black text-white mb-2 font-display">Uploading Soon</h3>
+                <p className="text-xs text-slate-300 mb-5 leading-relaxed">
+                  This title is currently scheduled for upload. Please check back shortly or enjoy our 12 other full Shinchan blockbusters!
+                </p>
+                <div className="flex justify-center">
+                  <Button variant="lavender" size="sm" onClick={onBack}>
+                    Return to Catalog
+                  </Button>
+                </div>
+              </>
             ) : (
               <>
                 <h3 className="text-lg font-black text-white mb-2 font-display">Playback Notice</h3>

@@ -1,0 +1,131 @@
+[
+  {
+    "index": 1,
+    "title": "Shinchan: Adventures in Henderland (Movie 04)",
+    "fileId": "187RSwUAIidMFysE4KL283VsZjMiMKFGM",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 2,
+    "title": "Shinchan: Dark Tama Tama Thrilling Chase (Movie 05)",
+    "fileId": "1XSQbtulArShDhEmhgcMmYi270_WKEo4Y",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 3,
+    "title": "Shinchan: The Hot Springs Final Battle (Movie 07)",
+    "fileId": "1cXXraBKNaAwJ0KNhcQlP3gM6GrKkrmnA",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 4,
+    "title": "Shinchan: Villain Aur Dulhan (Movie 08 • My Bride)",
+    "fileId": "170jrAqKBcixgiRfuNbqGnBcMo4BsEAfZ",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 5,
+    "title": "Shinchan: The Adult Empire Strikes Back (Movie 09)",
+    "fileId": "1bjKmxw9FC8N1AZAIW2tk5W69hV5hyNBE",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 6,
+    "title": "Shinchan: The Adventures of Kasukabe Boys (Movie 12)",
+    "fileId": "1voc0l-aXMat7F7lF1FakeTRfR0MZth8p",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 7,
+    "title": "Shinchan: Kaanta Lagaa - Cactus Attack (Movie 13)",
+    "fileId": "1ROPD2c8ENNac6m3dXnA-iL0fdz6NClCR",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 8,
+    "title": "Shinchan: Operation Golden Spy (Movie 19)",
+    "fileId": "1zYhBBKXE65jThv2LQhSOSrwye0yyPI39",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 9,
+    "title": "Shinchan: The Mystery of Tenkasu Academy (Movie 29)",
+    "fileId": "1PXgqNsRidXceBTUIuC77l-1q1Wqu4NOt",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 10,
+    "title": "Shinchan: The Legend of Ninja Mononoke (Movie 30)",
+    "fileId": "13IlX16JrWb1UY4aWDp6XBlCzogZrsdz8",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 11,
+    "title": "Shinchan: Battle of Supernatural Powers ~3D~ (Movie 31)",
+    "fileId": "1no7onwYXnXeTYiXBxwjHYf0KIXBq6KNr",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 12,
+    "title": "Shinchan: Our Dinosaur Diary (Movie 32 • 2024)",
+    "fileId": "1g1THTli0Avwsd1ai1T0dY3jS78Ta23Dw",
+    "playable": true,
+    "sourceUsed": "Cloudflare Worker Proxy (Primary)",
+    "httpStatus": 206,
+    "contentType": "video/mp4"
+  },
+  {
+    "index": 13,
+    "title": "Shinchan: The Spicy Kasukabe Dancers (Movie 33 • 2025)",
+    "fileId": "local-2122",
+    "playable": false,
+    "reason": "Placeholder local- ID"
+  },
+  {
+    "index": 14,
+    "title": "Shinchan: Go Go Hokkaido Family Vacation (Special)",
+    "fileId": "local-2126",
+    "playable": false,
+    "reason": "Placeholder local- ID"
+  },
+  {
+    "index": 15,
+    "title": "Shinchan: Mitsy Aur Muft Ka Discount (Special)",
+    "fileId": "local-2124",
+    "playable": false,
+    "reason": "Placeholder local- ID"
+  }
+]
