@@ -49,6 +49,9 @@ export const FranchiseGrid: React.FC<FranchiseGridProps> = ({
                   src={backdropUrl || posterUrl}
                   alt={franchise.name}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = getTmdbImageUrl(null, 'w780');
+                  }}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-[#11141f] via-[#11141f]/50 to-transparent" />
 
@@ -107,7 +110,7 @@ export const FranchiseGrid: React.FC<FranchiseGridProps> = ({
                     style={{ backgroundColor: franchise.accentColor }}
                   >
                     <Play className="w-3.5 h-3.5 fill-black" />
-                    <span>Play S1 : E1</span>
+                    <span>{franchise.mediaType === 'movie' ? 'Play Movie' : 'Play S1 : E1'}</span>
                   </button>
 
                   <button

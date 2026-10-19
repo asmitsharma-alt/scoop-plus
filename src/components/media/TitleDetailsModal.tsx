@@ -72,6 +72,23 @@ export const TitleDetailsModal: React.FC<TitleDetailsModalProps> = ({
     }
   };
 
+  // Keyboard Escape listener & body scroll lock
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = originalOverflow;
+    };
+  }, [onClose]);
+
   if (!item) return null;
 
   const title = item.title || item.name || 'Untitled';
@@ -88,14 +105,21 @@ export const TitleDetailsModal: React.FC<TitleDetailsModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
-      <div className="relative w-full max-w-4xl bg-[#11141e] border-2 border-black rounded-3xl shadow-[8px_8px_0px_#000] overflow-hidden my-auto max-h-[92vh] flex flex-col">
+    <div 
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200"
+    >
+      <div 
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-4xl bg-[#11141e] border-2 border-black rounded-3xl shadow-[8px_8px_0px_#000] overflow-hidden my-auto max-h-[92vh] flex flex-col"
+      >
         
         {/* Close Button */}
         <button
           onClick={onClose}
           className="absolute top-4 right-4 z-30 w-10 h-10 rounded-xl bg-black/80 hover:bg-[#FF5353] text-white hover:text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center transition-all cursor-pointer"
           title="Close details (Esc)"
+          aria-label="Close details"
         >
           <X className="w-5 h-5" />
         </button>

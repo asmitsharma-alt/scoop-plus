@@ -79,16 +79,18 @@ export const EpisodeRail: React.FC<EpisodeRailProps> = ({
 
           <button
             onClick={() => scroll('left')}
-            className="w-8 h-8 rounded-xl bg-[#141824] hover:bg-[#CCFF00] text-slate-300 hover:text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center transition-all cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-[#141824] hover:bg-[#CCFF00] text-slate-300 hover:text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#CCFF00]"
             aria-label="Scroll left"
+            title="Scroll left"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
 
           <button
             onClick={() => scroll('right')}
-            className="w-8 h-8 rounded-xl bg-[#141824] hover:bg-[#CCFF00] text-slate-300 hover:text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center transition-all cursor-pointer"
+            className="w-8 h-8 rounded-xl bg-[#141824] hover:bg-[#CCFF00] text-slate-300 hover:text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#CCFF00]"
             aria-label="Scroll right"
+            title="Scroll right"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

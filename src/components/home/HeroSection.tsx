@@ -35,6 +35,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           src={backdropUrl}
           alt={title}
           className="w-full h-full object-cover object-center"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).src = getTmdbImageUrl(null, 'original');
+          }}
         />
 
         {/* Multi-layered Neo-Brutalist Dark Gradient Scrim */}

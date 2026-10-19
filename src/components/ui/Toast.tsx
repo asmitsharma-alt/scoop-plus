@@ -45,7 +45,8 @@ export const ToastContainer: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
             </div>
             <button
               onClick={() => onDismiss(toast.id)}
-              className="p-1 hover:bg-black/10 rounded-md transition-colors"
+              className="p-1 hover:bg-black/10 rounded-md transition-colors cursor-pointer"
+              aria-label="Dismiss notification"
             >
               <X className="w-4 h-4" />
             </button>

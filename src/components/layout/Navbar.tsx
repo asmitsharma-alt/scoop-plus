@@ -23,8 +23,17 @@ export const Navbar: React.FC<NavbarProps> = ({
         
         {/* Brand Logo - Neo-Brutalist Badge */}
         <div 
+          role="button"
+          tabIndex={0}
           onClick={() => onRouteChange('home')}
-          className="flex items-center gap-3 cursor-pointer select-none group"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              onRouteChange('home');
+            }
+          }}
+          aria-label="SCOOP+ Home"
+          className="flex items-center gap-3 cursor-pointer select-none group focus:outline-none focus:ring-2 focus:ring-[#CCFF00] rounded-xl"
         >
           <div className="w-10 h-10 rounded-xl bg-[#CCFF00] border-2 border-black shadow-[3px_3px_0px_#000] flex items-center justify-center text-black font-black transform group-hover:translate-x-[-1px] group-hover:translate-y-[-1px] group-hover:shadow-[4.5px_4.5px_0px_#000] transition-all">
             <Play className="w-5 h-5 fill-black ml-0.5" />
@@ -106,6 +115,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={onOpenSearch}
             className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#131722] hover:bg-[#1a2030] text-slate-300 border-2 border-black shadow-[3px_3px_0px_#000] cursor-pointer hover:border-white/40 transition-all text-xs font-bold"
             title="Search Movies & TV Series (Ctrl + K)"
+            aria-label="Search Movies & TV Series (Ctrl + K)"
           >
             <Search className="w-4 h-4 text-[#CCFF00]" />
             <span className="hidden sm:inline">Search...</span>

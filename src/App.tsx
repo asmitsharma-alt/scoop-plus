@@ -11,7 +11,7 @@ import {
   CatalogFranchise, 
   CatalogEpisode 
 } from './types/media';
-import { TmdbService } from './services/tmdb';
+import { TmdbService, getTmdbImageUrl } from './services/tmdb';
 import { StorageService } from './services/storage';
 import { CatalogService } from './services/catalogService';
 import { getPlayableAssetForTitle } from './data/mediaCatalog';
@@ -135,6 +135,38 @@ export default function App() {
       console.warn('URL deep-linking parameter parse error:', err);
     }
   }, [franchises]);
+
+  // 1c. Synchronize active player asset with browser URL parameters (supports refresh, deep-linking, and sharing)
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (activePlayerAsset) {
+        const franchiseId = activePlayerAsset.franchiseId;
+        if (franchiseId) {
+          url.searchParams.set('franchise', franchiseId);
+          url.searchParams.set('s', String(activePlayerAsset.seasonNumber || 1));
+          url.searchParams.set('e', String(activePlayerAsset.episodeNumber || 1));
+          url.searchParams.set('id', activePlayerAsset.id);
+          window.history.replaceState({}, '', url.toString());
+        }
+      } else {
+        if (url.searchParams.has('franchise') || url.searchParams.has('id') || url.searchParams.has('watch')) {
+          url.searchParams.delete('franchise');
+          url.searchParams.delete('watch');
+          url.searchParams.delete('s');
+          url.searchParams.delete('season');
+          url.searchParams.delete('e');
+          url.searchParams.delete('episode');
+          url.searchParams.delete('ep');
+          url.searchParams.delete('id');
+          const cleanUrl = url.pathname + (url.search ? url.search : '');
+          window.history.replaceState({}, '', cleanUrl);
+        }
+      }
+    } catch (err) {
+      console.warn('URL sync error:', err);
+    }
+  }, [activePlayerAsset]);
 
   // 2. Play Franchise from Start
   const handlePlayFranchiseStart = (franchise: CatalogFranchise) => {
@@ -453,13 +485,14 @@ export default function App() {
                     >
                       <div className="flex items-center gap-3 truncate">
                         <div className="w-16 aspect-[2/3] rounded-lg overflow-hidden bg-slate-800 border border-black shrink-0">
-                          {item.posterPath ? (
-                            <img
-                              src={`https://image.tmdb.org/t/p/w200${item.posterPath}`}
-                              alt={item.title}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : null}
+                          <img
+                            src={getTmdbImageUrl(item.posterPath, 'w300')}
+                            alt={item.title}
+                            className="w-full h-full object-cover"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLImageElement).src = getTmdbImageUrl(null, 'w300');
+                            }}
+                          />
                         </div>
                         <div className="truncate">
                           <h4 className="text-sm font-black text-white truncate font-display">

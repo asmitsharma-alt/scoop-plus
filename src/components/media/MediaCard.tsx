@@ -54,6 +54,9 @@ export const MediaCard: React.FC<MediaCardProps> = ({
           alt={title}
           loading="lazy"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).src = getTmdbImageUrl(null);
+          }}
         />
 
         {/* Gradient Scrim for Contrast */}
@@ -83,6 +86,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
                 : 'bg-black/60 text-white backdrop-blur-sm hover:bg-[#CCFF00] hover:text-black'
             }`}
             title={isInWatchlist ? 'Remove from My List' : 'Add to My List'}
+            aria-label={isInWatchlist ? 'Remove from My List' : 'Add to My List'}
           >
             {isInWatchlist ? <Check className="w-4 h-4 stroke-[3]" /> : <Plus className="w-4 h-4 stroke-[3]" />}
           </button>
@@ -94,6 +98,7 @@ export const MediaCard: React.FC<MediaCardProps> = ({
             onClick={handlePlayClick}
             className="w-12 h-12 rounded-2xl bg-[#CCFF00] text-black border-2 border-black shadow-[3px_3px_0px_#000] flex items-center justify-center hover:scale-110 active:scale-95 transition-all cursor-pointer"
             title="Watch Title"
+            aria-label="Watch Title"
           >
             <Play className="w-6 h-6 fill-black ml-0.5" />
           </button>

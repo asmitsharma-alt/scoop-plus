@@ -50,6 +50,9 @@ export const ContinueWatchingRail: React.FC<ContinueWatchingRailProps> = ({
                   src={backdrop}
                   alt={item.title}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  onError={(e) => {
+                    (e.currentTarget as HTMLImageElement).src = getTmdbImageUrl(null, 'w500');
+                  }}
                 />
 
                 <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors" />
@@ -69,6 +72,7 @@ export const ContinueWatchingRail: React.FC<ContinueWatchingRailProps> = ({
                   }}
                   className="absolute top-2 right-2 w-7 h-7 rounded-lg bg-black/70 hover:bg-[#FF5353] hover:text-black text-white border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
                   title="Remove from history"
+                  aria-label="Remove from history"
                 >
                   <X className="w-4 h-4" />
                 </button>

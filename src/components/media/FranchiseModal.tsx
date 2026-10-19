@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, Play, Plus, Check, 
   Layers, Search
@@ -47,20 +47,44 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
     );
   }, [currentSeason, episodeSearch]);
 
+  // Keyboard Escape listener & body scroll lock
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = originalOverflow;
+    };
+  }, [onClose]);
+
   if (!franchise) return null;
 
   const backdropUrl = getTmdbImageUrl(franchise.backdropPath, 'w1280');
   const posterUrl = getTmdbImageUrl(franchise.posterPath, 'w500');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
-      <div className="relative w-full max-w-5xl bg-[#11141e] border-2 border-black rounded-3xl shadow-[8px_8px_0px_#000] overflow-hidden my-auto max-h-[94vh] flex flex-col">
+    <div 
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200"
+    >
+      <div 
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-5xl bg-[#11141e] border-2 border-black rounded-3xl shadow-[8px_8px_0px_#000] overflow-hidden my-auto max-h-[94vh] flex flex-col"
+      >
         
         {/* Close Button */}
         <button
           onClick={onClose}
           className="absolute top-4 right-4 z-30 w-10 h-10 rounded-xl bg-black/80 hover:bg-[#FF5353] text-white hover:text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center transition-all cursor-pointer"
           title="Close (Esc)"
+          aria-label="Close modal"
         >
           <X className="w-5 h-5" />
         </button>
@@ -148,7 +172,7 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
                       }
                     }}
                   >
-                    Play Episode 1
+                    {franchise.mediaType === 'movie' ? 'Play Movie' : 'Play Episode 1'}
                   </Button>
 
                   <Button

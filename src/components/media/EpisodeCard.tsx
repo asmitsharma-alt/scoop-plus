@@ -42,6 +42,9 @@ export const EpisodeCard: React.FC<EpisodeCardProps> = ({
             alt={movieTitle}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             loading="lazy"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).src = getTmdbImageUrl(null);
+            }}
           />
           {/* Center Play Button on Hover */}
           <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 bg-black/40 backdrop-blur-[1px] transition-opacity">
@@ -87,6 +90,9 @@ export const EpisodeCard: React.FC<EpisodeCardProps> = ({
           alt={episode.title}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           loading="lazy"
+          onError={(e) => {
+            (e.currentTarget as HTMLImageElement).src = getTmdbImageUrl(null);
+          }}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 

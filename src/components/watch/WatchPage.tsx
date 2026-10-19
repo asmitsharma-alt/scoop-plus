@@ -102,17 +102,37 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   };
 
   const handleShare = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href).then(() => {
+    const shareUrl = window.location.href;
+    const copyToClipboard = (text: string): Promise<void> => {
+      if (navigator.clipboard && window.isSecureContext) {
+        return navigator.clipboard.writeText(text);
+      } else {
+        try {
+          const textArea = document.createElement('textarea');
+          textArea.value = text;
+          textArea.style.position = 'fixed';
+          textArea.style.opacity = '0';
+          document.body.appendChild(textArea);
+          textArea.focus();
+          textArea.select();
+          document.execCommand('copy');
+          document.body.removeChild(textArea);
+          return Promise.resolve();
+        } catch (err) {
+          return Promise.reject(err);
+        }
+      }
+    };
+
+    copyToClipboard(shareUrl)
+      .then(() => {
         setCopiedShare(true);
         onShowToast('success', 'Link Copied', 'Share link copied to clipboard!');
         setTimeout(() => setCopiedShare(false), 2000);
-      }).catch(() => {
+      })
+      .catch(() => {
         onShowToast('info', 'Share', 'Playing: ' + asset.title);
       });
-    } else {
-      onShowToast('info', 'Share', 'Playing: ' + asset.title);
-    }
   };
 
   // Recommended franchises (suggestions excluding current one)
