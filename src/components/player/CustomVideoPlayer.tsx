@@ -205,14 +205,20 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     } else {
       // Direct MP4
       video.src = streamUrl;
-      video.play().then(() => {
-        setIsPlaying(true);
-        setIsBuffering(false);
-      }).catch((err) => {
-        console.log('Autoplay was deferred by browser (user gesture required):', err?.message);
+      // When separate Hindi audio track is present, require explicit user click so browser audio autoplay policy does not block sound
+      if (asset.hindiAudioUrl) {
         setIsPlaying(false);
         setIsBuffering(false);
-      });
+      } else {
+        video.play().then(() => {
+          setIsPlaying(true);
+          setIsBuffering(false);
+        }).catch((err) => {
+          console.log('Autoplay was deferred by browser (user gesture required):', err?.message);
+          setIsPlaying(false);
+          setIsBuffering(false);
+        });
+      }
     }
 
     return () => {
@@ -299,22 +305,36 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   // Playback Control Handlers
   const togglePlay = () => {
     const video = videoRef.current;
+    const audio = audioRef.current;
     if (!video) return;
 
     if (video.paused) {
-      video.play().then(() => {
-        setIsPlaying(true);
-        if (audioRef.current && asset.hindiAudioUrl) {
-          if (Math.abs(audioRef.current.currentTime - video.currentTime) > 0.2) {
-            audioRef.current.currentTime = video.currentTime;
-          }
-          audioRef.current.play().catch(() => {});
+      // 1. Synchronously trigger both streams inside the user click stack so user activation is preserved
+      const vPromise = video.play();
+      let aPromise: Promise<void> | null = null;
+      if (audio && asset.hindiAudioUrl) {
+        if (audio.readyState >= 1) {
+          audio.currentTime = video.currentTime;
         }
-      }).catch(() => setIsPlaying(false));
+        aPromise = audio.play();
+      }
+
+      vPromise.then(() => {
+        setIsPlaying(true);
+      }).catch((err) => {
+        console.warn('Video play deferred/interrupted:', err);
+        setIsPlaying(false);
+      });
+
+      if (aPromise) {
+        aPromise.catch((err) => {
+          console.warn('Hindi audio play error:', err);
+        });
+      }
     } else {
       video.pause();
-      if (audioRef.current && asset.hindiAudioUrl) {
-        audioRef.current.pause();
+      if (audio && asset.hindiAudioUrl) {
+        audio.pause();
       }
       setIsPlaying(false);
     }
@@ -323,10 +343,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
   const handleSeek = (newTime: number) => {
     const video = videoRef.current;
+    const audio = audioRef.current;
     if (!video) return;
     video.currentTime = newTime;
-    if (audioRef.current && asset.hindiAudioUrl) {
-      audioRef.current.currentTime = newTime;
+    if (audio && asset.hindiAudioUrl && audio.readyState >= 1) {
+      audio.currentTime = newTime;
     }
     setCurrentTime(newTime);
     resetControlsTimeout();
@@ -334,11 +355,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
   const skipSeconds = (seconds: number) => {
     const video = videoRef.current;
+    const audio = audioRef.current;
     if (!video) return;
     const target = Math.max(0, Math.min(video.duration || 0, video.currentTime + seconds));
     video.currentTime = target;
-    if (audioRef.current && asset.hindiAudioUrl) {
-      audioRef.current.currentTime = target;
+    if (audio && asset.hindiAudioUrl && audio.readyState >= 1) {
+      audio.currentTime = target;
     }
     setCurrentTime(target);
     resetControlsTimeout();
@@ -408,6 +430,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     }
     if (audio && asset.hindiAudioUrl) {
       audio.volume = vol;
+      if (vol > 0 && audio.paused && isPlaying) {
+        audio.play().catch(() => {});
+      }
     }
     setVolume(vol);
     setIsMuted(vol === 0);
@@ -422,6 +447,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       }
       if (audio && asset.hindiAudioUrl) {
         audio.muted = false;
+        if (audio.paused && isPlaying) {
+          audio.play().catch(() => {});
+        }
       }
       setIsMuted(false);
       if (volume === 0) {
@@ -719,9 +747,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
             setCurrentTime(vTime);
             // Re-sync Hindi audio stream if drift exceeds 300ms
             if (audioRef.current && asset.hindiAudioUrl && !audioRef.current.paused && !videoRef.current.paused) {
-              const drift = Math.abs(audioRef.current.currentTime - vTime);
-              if (drift > 0.3) {
-                audioRef.current.currentTime = vTime;
+              if (audioRef.current.readyState >= 1) {
+                const drift = Math.abs(audioRef.current.currentTime - vTime);
+                if (drift > 0.3) {
+                  audioRef.current.currentTime = vTime;
+                }
               }
             }
           }
@@ -730,7 +760,8 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         onLoadedData={() => setIsBuffering(false)}
         onWaiting={() => {
           setIsBuffering(true);
-          if (audioRef.current && asset.hindiAudioUrl) {
+          // Only pause audio if video was already actively playing to prevent interrupting initial play()
+          if (audioRef.current && asset.hindiAudioUrl && isPlaying && !audioRef.current.paused) {
             audioRef.current.pause();
           }
         }}
@@ -738,21 +769,29 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           setIsBuffering(false);
           setIsPlaying(true);
           if (audioRef.current && asset.hindiAudioUrl) {
-            if (videoRef.current && Math.abs(audioRef.current.currentTime - videoRef.current.currentTime) > 0.2) {
-              audioRef.current.currentTime = videoRef.current.currentTime;
+            const audio = audioRef.current;
+            if (audio.readyState >= 1 && videoRef.current) {
+              const drift = Math.abs(audio.currentTime - videoRef.current.currentTime);
+              if (drift > 0.3) {
+                audio.currentTime = videoRef.current.currentTime;
+              }
             }
-            audioRef.current.play().catch(() => {});
+            if (audio.paused) {
+              audio.play().catch(e => console.warn('Hindi audio resume deferred:', e));
+            }
           }
         }}
         onSeeking={() => {
-          if (audioRef.current && asset.hindiAudioUrl && videoRef.current) {
+          if (audioRef.current && asset.hindiAudioUrl && videoRef.current && audioRef.current.readyState >= 1) {
             audioRef.current.currentTime = videoRef.current.currentTime;
           }
         }}
         onSeeked={() => {
           if (audioRef.current && asset.hindiAudioUrl && videoRef.current) {
-            audioRef.current.currentTime = videoRef.current.currentTime;
-            if (!videoRef.current.paused) {
+            if (audioRef.current.readyState >= 1) {
+              audioRef.current.currentTime = videoRef.current.currentTime;
+            }
+            if (!videoRef.current.paused && audioRef.current.paused) {
               audioRef.current.play().catch(() => {});
             }
           }
@@ -816,12 +855,17 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
             e.stopPropagation();
             togglePlay();
           }}
-          className="absolute inset-0 flex items-center justify-center bg-black/25 z-20 group cursor-pointer"
+          className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 z-20 group cursor-pointer"
           aria-label="Play Video"
         >
           <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-[#CCFF00] border-4 border-black shadow-[6px_6px_0px_#000] flex items-center justify-center text-black group-hover:scale-110 group-active:scale-95 transition-all">
             <Play className="w-10 h-10 sm:w-12 sm:h-12 fill-black translate-x-1" />
           </div>
+          {asset.hindiAudioUrl && (
+            <div className="mt-4 px-4 py-1.5 rounded-xl bg-black/90 border-2 border-[#CCFF00] text-[#CCFF00] font-black text-xs tracking-wider uppercase shadow-[3px_3px_0px_#000] flex items-center gap-1.5">
+              <span>▶ Play in Hindi Dub</span>
+            </div>
+          )}
         </button>
       )}
 
