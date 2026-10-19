@@ -1,0 +1,15 @@
+{
+  "name": "scoop-audio-service",
+  "version": "1.0.0",
+  "description": "SCOOP+ OTT Hybrid Audio Streaming Engine on Zoho Catalyst AppSail",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@ffprobe-installer/ffprobe": "^2.1.2",
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}

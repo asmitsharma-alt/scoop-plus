@@ -10,6 +10,7 @@ import { TmdbMediaItem } from '../types/tmdb';
 
 const catalog = rawCatalog as unknown as FullCatalog;
 const cfProxy = (import.meta.env?.VITE_CLOUDFLARE_PROXY_URL as string) || 'https://cinestream-proxy.asmit-sharma.workers.dev';
+const appsailAudioService = (import.meta.env?.VITE_APPSAIL_AUDIO_URL as string) || 'https://scoop-audio-50046883835.development.catalystappsail.in';
 
 
 /**
@@ -288,8 +289,25 @@ export class CatalogService {
         ? epTitle
         : `${franchise.name}: ${epTitle}`;
 
+    // Multi-track movies (Doraemon Movies 01-34 where Track 0 is Japanese EAC3 and Track 1 is Hindi)
+    const isMultiAudioDoraemonMovie = Boolean(
+      (franchise.id === 'doraemon_movies' || isMovie) && 
+      episode.fileId && 
+      !episode.title.startsWith('00.') && // 00. 2112 The Birth is single track Hindi
+      !episode.title.startsWith('41.') && // 41. Little Star Wars 2021 is single track Hindi
+      !episode.title.startsWith('42.') && // 42. Sky Utopia is single track Hindi
+      !episode.title.startsWith('43.') && // 43. Earth Symphony is single track Hindi
+      !episode.title.includes('Stand By Me') // Stand by Me movies are single track Hindi
+    );
+
     const hindiAudioUrl = episode.hindiAudioFileId
       ? `${cfProxy}/stream?id=${episode.hindiAudioFileId}`
+      : isMultiAudioDoraemonMovie
+        ? `${appsailAudioService}/stream-audio?id=${episode.fileId}&track=1`
+        : undefined;
+
+    const audioTracksUrl = isMultiAudioDoraemonMovie
+      ? `${appsailAudioService}/tracks?id=${episode.fileId}`
       : undefined;
 
     return {
@@ -307,6 +325,7 @@ export class CatalogService {
       hasFullStream: Boolean(cloudflareUrl || directGdriveUrl),
       fileId: episode.fileId,
       hindiAudioUrl,
+      audioTracksUrl,
       sources
     };
   }

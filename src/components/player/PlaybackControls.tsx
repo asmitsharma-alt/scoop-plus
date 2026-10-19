@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   Play, Pause, RotateCcw, RotateCw, Volume2, VolumeX, 
   Maximize, Minimize, PictureInPicture, Settings, 
-  Subtitles, Check, SkipForward, SkipBack 
+  Subtitles, Check, SkipForward, SkipBack, Languages 
 } from 'lucide-react';
 
 interface PlaybackControlsProps {
@@ -24,6 +24,9 @@ interface PlaybackControlsProps {
   subtitles?: { label: string; lang: string }[];
   currentSubtitle?: string | null;
   onSubtitleChange?: (lang: string | null) => void;
+  audioTracks?: { index: number; label: string; language: string }[];
+  currentAudioTrack?: number;
+  onAudioTrackChange?: (trackIndex: number) => void;
   onNextEpisode?: () => void;
   hasNextEpisode?: boolean;
   onPreviousEpisode?: () => void;
@@ -50,6 +53,9 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
   subtitles = [],
   currentSubtitle = null,
   onSubtitleChange,
+  audioTracks = [],
+  currentAudioTrack = 1,
+  onAudioTrackChange,
   onNextEpisode,
   hasNextEpisode = false,
   onPreviousEpisode,
@@ -58,8 +64,9 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
 }) => {
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [showSubtitlesMenu, setShowSubtitlesMenu] = useState(false);
+  const [showAudioMenu, setShowAudioMenu] = useState(false);
 
-  const isAnyMenuOpen = showSettingsMenu || showSubtitlesMenu;
+  const isAnyMenuOpen = showSettingsMenu || showSubtitlesMenu || showAudioMenu;
 
   React.useEffect(() => {
     onMenuOpenChange?.(isAnyMenuOpen);
@@ -508,12 +515,59 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
             </div>
           )}
 
+          {/* Audio Language Selector Button */}
+          {audioTracks && audioTracks.length > 1 && (
+            <div className="relative">
+              <button
+                onClick={() => {
+                  setShowAudioMenu(!showAudioMenu);
+                  setShowSubtitlesMenu(false);
+                  setShowSettingsMenu(false);
+                }}
+                className={`p-2 rounded-lg border cursor-pointer transition-colors ${
+                  showAudioMenu
+                    ? 'bg-[#CCFF00] text-black border-black shadow-[2px_2px_0px_#000]'
+                    : 'text-slate-300 hover:text-white hover:bg-white/10 border-transparent'
+                }`}
+                title="Audio Track (Language)"
+                aria-label="Audio Track"
+              >
+                <Languages className="w-4 h-4" />
+              </button>
+
+              {/* Audio Language Popup Menu */}
+              {showAudioMenu && (
+                <div className="absolute bottom-12 right-0 w-48 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-2 flex flex-col gap-1 z-40 text-xs">
+                  <span className="text-[10px] font-mono uppercase font-black text-slate-400 px-2 py-1">
+                    Audio Language
+                  </span>
+                  {audioTracks.map(trk => (
+                    <button
+                      key={trk.index}
+                      onClick={() => {
+                        onAudioTrackChange?.(trk.index);
+                        setShowAudioMenu(false);
+                      }}
+                      className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left font-bold cursor-pointer ${
+                        currentAudioTrack === trk.index ? 'bg-[#CCFF00] text-black' : 'text-slate-300 hover:bg-white/10'
+                      }`}
+                    >
+                      <span>{trk.label}</span>
+                      {currentAudioTrack === trk.index && <Check className="w-3.5 h-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Settings / Speed / Quality Menu */}
           <div className="relative">
             <button
               onClick={() => {
                 setShowSettingsMenu(!showSettingsMenu);
                 setShowSubtitlesMenu(false);
+                setShowAudioMenu(false);
               }}
               className="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
               title="Playback Settings"

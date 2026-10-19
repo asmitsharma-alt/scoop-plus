@@ -79,6 +79,52 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     setPlaybackError(null);
   }, [asset.id]);
 
+  // Multiple Audio Tracks (Catalyst AppSail Hybrid Engine)
+  const [selectedAudioTrack, setSelectedAudioTrack] = useState<number>(1);
+  const [availableAudioTracks, setAvailableAudioTracks] = useState<{ index: number; label: string; language: string }[]>(
+    asset.audioTracksUrl ? [
+      { index: 1, label: 'Hindi (Dub)', language: 'hin' },
+      { index: 0, label: 'Japanese (Original)', language: 'jpn' }
+    ] : []
+  );
+
+  // Fetch live audio track discovery from AppSail
+  useEffect(() => {
+    if (asset.audioTracksUrl) {
+      fetch(asset.audioTracksUrl)
+        .then(res => res.json())
+        .then(data => {
+          if (data && data.tracks && data.tracks.length > 0) {
+            setAvailableAudioTracks(data.tracks.map((t: any) => ({
+              index: t.index,
+              label: t.label || (t.index === 1 ? 'Hindi' : 'Japanese'),
+              language: t.language || (t.index === 1 ? 'hin' : 'jpn')
+            })));
+          }
+        })
+        .catch(err => console.warn('Could not fetch audio tracks list:', err));
+    }
+  }, [asset.audioTracksUrl]);
+
+  // Current active audio stream URL
+  const activeAudioUrl = asset.audioTracksUrl && asset.fileId
+    ? `https://scoop-audio-50046883835.development.catalystappsail.in/stream-audio?id=${asset.fileId}&track=${selectedAudioTrack}`
+    : asset.hindiAudioUrl;
+
+  const handleAudioTrackChange = (newTrackIndex: number) => {
+    setSelectedAudioTrack(newTrackIndex);
+    const audio = audioRef.current;
+    const video = videoRef.current;
+    if (audio && video && asset.fileId) {
+      const curTime = video.currentTime;
+      audio.src = `https://scoop-audio-50046883835.development.catalystappsail.in/stream-audio?id=${asset.fileId}&track=${newTrackIndex}&ss=${curTime}`;
+      audio.currentTime = curTime;
+      if (!video.paused) {
+        audio.play().catch(() => {});
+      }
+    }
+  };
+
   // Pick active source with fallback support
   const activeSource = asset.sources && asset.sources.length > 0 
     ? (asset.sources[sourceIndex] || asset.sources[0]) 
@@ -117,7 +163,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       }
       if (savedProgress && savedProgress.currentTime > 5 && savedProgress.currentTime < (video.duration - 15)) {
         video.currentTime = savedProgress.currentTime;
-        if (audioRef.current && asset.hindiAudioUrl) {
+        if (audioRef.current && activeAudioUrl) {
           audioRef.current.currentTime = savedProgress.currentTime;
         }
       }
@@ -206,7 +252,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       // Direct MP4
       video.src = streamUrl;
       // When separate Hindi audio track is present, require explicit user click so browser audio autoplay policy does not block sound
-      if (asset.hindiAudioUrl) {
+      if (activeAudioUrl) {
         setIsPlaying(false);
         setIsBuffering(false);
       } else {
@@ -266,12 +312,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   // 2b. Sync separate Hindi audio element with volume, muted state, and playback speed
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !asset.hindiAudioUrl) return;
+    if (!audio || !activeAudioUrl) return;
 
     audio.volume = volume;
     audio.muted = isMuted;
     audio.playbackRate = playbackSpeed;
-  }, [volume, isMuted, playbackSpeed, asset.hindiAudioUrl]);
+  }, [volume, isMuted, playbackSpeed, activeAudioUrl]);
 
   // 3. User Inactivity Controls Auto-Hide (3.5s inactivity timer)
   const resetControlsTimeout = useCallback(() => {
@@ -761,14 +807,14 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         onWaiting={() => {
           setIsBuffering(true);
           // Only pause audio if video was already actively playing to prevent interrupting initial play()
-          if (audioRef.current && asset.hindiAudioUrl && isPlaying && !audioRef.current.paused) {
+          if (audioRef.current && activeAudioUrl && isPlaying && !audioRef.current.paused) {
             audioRef.current.pause();
           }
         }}
         onPlaying={() => {
           setIsBuffering(false);
           setIsPlaying(true);
-          if (audioRef.current && asset.hindiAudioUrl) {
+          if (audioRef.current && activeAudioUrl) {
             const audio = audioRef.current;
             if (audio.readyState >= 1 && videoRef.current) {
               const drift = Math.abs(audio.currentTime - videoRef.current.currentTime);
@@ -777,17 +823,17 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
               }
             }
             if (audio.paused) {
-              audio.play().catch(e => console.warn('Hindi audio resume deferred:', e));
+              audio.play().catch(e => console.warn('Hybrid audio resume deferred:', e));
             }
           }
         }}
         onSeeking={() => {
-          if (audioRef.current && asset.hindiAudioUrl && videoRef.current && audioRef.current.readyState >= 1) {
+          if (audioRef.current && activeAudioUrl && videoRef.current && audioRef.current.readyState >= 1) {
             audioRef.current.currentTime = videoRef.current.currentTime;
           }
         }}
         onSeeked={() => {
-          if (audioRef.current && asset.hindiAudioUrl && videoRef.current) {
+          if (audioRef.current && activeAudioUrl && videoRef.current) {
             if (audioRef.current.readyState >= 1) {
               audioRef.current.currentTime = videoRef.current.currentTime;
             }
@@ -798,13 +844,13 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         }}
         onPause={() => {
           setIsPlaying(false);
-          if (audioRef.current && asset.hindiAudioUrl) {
+          if (audioRef.current && activeAudioUrl) {
             audioRef.current.pause();
           }
         }}
         onEnded={() => {
           setIsPlaying(false);
-          if (audioRef.current && asset.hindiAudioUrl) {
+          if (audioRef.current && activeAudioUrl) {
             audioRef.current.pause();
             audioRef.current.currentTime = 0;
           }
@@ -827,11 +873,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         ))}
       </video>
 
-      {/* Hidden Separate Audio Stream for Hindi Audio Track */}
-      {asset.hindiAudioUrl && (
+      {/* Hidden Separate Audio Stream for Hybrid Audio Engine */}
+      {activeAudioUrl && (
         <audio
           ref={audioRef}
-          src={asset.hindiAudioUrl}
+          src={activeAudioUrl}
           preload="auto"
           playsInline
           className="hidden"
@@ -861,9 +907,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-[#CCFF00] border-4 border-black shadow-[6px_6px_0px_#000] flex items-center justify-center text-black group-hover:scale-110 group-active:scale-95 transition-all">
             <Play className="w-10 h-10 sm:w-12 sm:h-12 fill-black translate-x-1" />
           </div>
-          {asset.hindiAudioUrl && (
+          {activeAudioUrl && (
             <div className="mt-4 px-4 py-1.5 rounded-xl bg-black/90 border-2 border-[#CCFF00] text-[#CCFF00] font-black text-xs tracking-wider uppercase shadow-[3px_3px_0px_#000] flex items-center gap-1.5">
-              <span>▶ Play in Hindi Dub</span>
+              <span>▶ Play in {selectedAudioTrack === 0 ? 'Japanese (Original)' : 'Hindi Dub'}</span>
             </div>
           )}
         </button>
@@ -1058,9 +1104,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
               ) : (
                 <span className="text-[10px] font-mono text-[#00F5A0] font-bold">1080p FHD</span>
               )}
-              {asset.hindiAudioUrl && (
+              {activeAudioUrl && (
                 <span className="text-[10px] font-mono bg-[#CCFF00] text-black px-1.5 py-0.2 rounded font-black border border-black shadow-[1px_1px_0px_#000]">
-                  HINDI
+                  {selectedAudioTrack === 0 ? 'JAPANESE' : 'HINDI'}
                 </span>
               )}
             </div>
@@ -1107,6 +1153,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           subtitles={asset.tracks?.map(t => ({ label: t.label, lang: t.srclang })) || []}
           currentSubtitle={currentSubtitle}
           onSubtitleChange={setCurrentSubtitle}
+          audioTracks={availableAudioTracks}
+          currentAudioTrack={selectedAudioTrack}
+          onAudioTrackChange={handleAudioTrackChange}
           onNextEpisode={onNextEpisode}
           hasNextEpisode={hasNextEpisode}
           onPreviousEpisode={onPreviousEpisode}

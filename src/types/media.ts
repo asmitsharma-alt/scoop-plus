@@ -36,6 +36,7 @@ export interface PlayableAsset {
   licenseNotice?: string;
   fileId?: string;
   hindiAudioUrl?: string;
+  audioTracksUrl?: string;
 }
 
 export interface ContinueWatchingItem {
