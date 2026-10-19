@@ -40,6 +40,8 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const clickTimeoutRef = useRef<number | null>(null);
   const seekFeedbackTimerRef = useRef<number | null>(null);
   const lastTouchTimeRef = useRef<number>(0);
+  // Hidden audio element for Hindi audio track (used when video has eac3/unsupported Track 0)
+  const audioRef = useRef<HTMLAudioElement>(null);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -115,6 +117,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       }
       if (savedProgress && savedProgress.currentTime > 5 && savedProgress.currentTime < (video.duration - 15)) {
         video.currentTime = savedProgress.currentTime;
+        if (audioRef.current && asset.hindiAudioUrl) {
+          audioRef.current.currentTime = savedProgress.currentTime;
+        }
       }
     };
 
@@ -252,6 +257,16 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     };
   }, [asset]);
 
+  // 2b. Sync separate Hindi audio element with volume, muted state, and playback speed
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !asset.hindiAudioUrl) return;
+
+    audio.volume = volume;
+    audio.muted = isMuted;
+    audio.playbackRate = playbackSpeed;
+  }, [volume, isMuted, playbackSpeed, asset.hindiAudioUrl]);
+
   // 3. User Inactivity Controls Auto-Hide (3.5s inactivity timer)
   const resetControlsTimeout = useCallback(() => {
     if (controlsTimerRef.current) {
@@ -287,9 +302,20 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     if (!video) return;
 
     if (video.paused) {
-      video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+      video.play().then(() => {
+        setIsPlaying(true);
+        if (audioRef.current && asset.hindiAudioUrl) {
+          if (Math.abs(audioRef.current.currentTime - video.currentTime) > 0.2) {
+            audioRef.current.currentTime = video.currentTime;
+          }
+          audioRef.current.play().catch(() => {});
+        }
+      }).catch(() => setIsPlaying(false));
     } else {
       video.pause();
+      if (audioRef.current && asset.hindiAudioUrl) {
+        audioRef.current.pause();
+      }
       setIsPlaying(false);
     }
     resetControlsTimeout();
@@ -299,6 +325,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     const video = videoRef.current;
     if (!video) return;
     video.currentTime = newTime;
+    if (audioRef.current && asset.hindiAudioUrl) {
+      audioRef.current.currentTime = newTime;
+    }
     setCurrentTime(newTime);
     resetControlsTimeout();
   };
@@ -308,6 +337,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     if (!video) return;
     const target = Math.max(0, Math.min(video.duration || 0, video.currentTime + seconds));
     video.currentTime = target;
+    if (audioRef.current && asset.hindiAudioUrl) {
+      audioRef.current.currentTime = target;
+    }
     setCurrentTime(target);
     resetControlsTimeout();
   };
@@ -370,32 +402,53 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
   const handleVolumeChange = (vol: number) => {
     const video = videoRef.current;
-    if (!video) return;
-    video.volume = vol;
+    const audio = audioRef.current;
+    if (video && !asset.hindiAudioUrl) {
+      video.volume = vol;
+    }
+    if (audio && asset.hindiAudioUrl) {
+      audio.volume = vol;
+    }
     setVolume(vol);
     setIsMuted(vol === 0);
   };
 
   const toggleMute = () => {
     const video = videoRef.current;
-    if (!video) return;
+    const audio = audioRef.current;
     if (isMuted) {
-      video.muted = false;
+      if (video && !asset.hindiAudioUrl) {
+        video.muted = false;
+      }
+      if (audio && asset.hindiAudioUrl) {
+        audio.muted = false;
+      }
       setIsMuted(false);
       if (volume === 0) {
-        video.volume = 0.5;
-        setVolume(0.5);
+        const defaultVol = 0.5;
+        if (video && !asset.hindiAudioUrl) video.volume = defaultVol;
+        if (audio && asset.hindiAudioUrl) audio.volume = defaultVol;
+        setVolume(defaultVol);
       }
     } else {
-      video.muted = true;
+      if (video && !asset.hindiAudioUrl) {
+        video.muted = true;
+      }
+      if (audio && asset.hindiAudioUrl) {
+        audio.muted = true;
+      }
       setIsMuted(true);
     }
   };
 
   const handleSpeedChange = (speed: number) => {
     const video = videoRef.current;
-    if (!video) return;
-    video.playbackRate = speed;
+    if (video) {
+      video.playbackRate = speed;
+    }
+    if (audioRef.current && asset.hindiAudioUrl) {
+      audioRef.current.playbackRate = speed;
+    }
     setPlaybackSpeed(speed);
   };
 
@@ -658,22 +711,64 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         ref={videoRef}
         playsInline
         preload="auto"
+        muted={Boolean(asset.hindiAudioUrl) || isMuted}
         className="w-full h-full object-contain cursor-pointer transition-all duration-150"
         onTimeUpdate={() => {
           if (videoRef.current) {
-            setCurrentTime(videoRef.current.currentTime);
+            const vTime = videoRef.current.currentTime;
+            setCurrentTime(vTime);
+            // Re-sync Hindi audio stream if drift exceeds 300ms
+            if (audioRef.current && asset.hindiAudioUrl && !audioRef.current.paused && !videoRef.current.paused) {
+              const drift = Math.abs(audioRef.current.currentTime - vTime);
+              if (drift > 0.3) {
+                audioRef.current.currentTime = vTime;
+              }
+            }
           }
         }}
         onCanPlay={() => setIsBuffering(false)}
         onLoadedData={() => setIsBuffering(false)}
-        onWaiting={() => setIsBuffering(true)}
+        onWaiting={() => {
+          setIsBuffering(true);
+          if (audioRef.current && asset.hindiAudioUrl) {
+            audioRef.current.pause();
+          }
+        }}
         onPlaying={() => {
           setIsBuffering(false);
           setIsPlaying(true);
+          if (audioRef.current && asset.hindiAudioUrl) {
+            if (videoRef.current && Math.abs(audioRef.current.currentTime - videoRef.current.currentTime) > 0.2) {
+              audioRef.current.currentTime = videoRef.current.currentTime;
+            }
+            audioRef.current.play().catch(() => {});
+          }
         }}
-        onPause={() => setIsPlaying(false)}
+        onSeeking={() => {
+          if (audioRef.current && asset.hindiAudioUrl && videoRef.current) {
+            audioRef.current.currentTime = videoRef.current.currentTime;
+          }
+        }}
+        onSeeked={() => {
+          if (audioRef.current && asset.hindiAudioUrl && videoRef.current) {
+            audioRef.current.currentTime = videoRef.current.currentTime;
+            if (!videoRef.current.paused) {
+              audioRef.current.play().catch(() => {});
+            }
+          }
+        }}
+        onPause={() => {
+          setIsPlaying(false);
+          if (audioRef.current && asset.hindiAudioUrl) {
+            audioRef.current.pause();
+          }
+        }}
         onEnded={() => {
           setIsPlaying(false);
+          if (audioRef.current && asset.hindiAudioUrl) {
+            audioRef.current.pause();
+            audioRef.current.currentTime = 0;
+          }
           if (autoPlayNext && hasNextEpisode && onNextEpisode) {
             onNextEpisode();
           }
@@ -692,6 +787,17 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           />
         ))}
       </video>
+
+      {/* Hidden Separate Audio Stream for Hindi Audio Track */}
+      {asset.hindiAudioUrl && (
+        <audio
+          ref={audioRef}
+          src={asset.hindiAudioUrl}
+          preload="auto"
+          playsInline
+          className="hidden"
+        />
+      )}
 
       {/* Buffering Spinner */}
       {isBuffering && !playbackError && (
@@ -907,6 +1013,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
                 </span>
               ) : (
                 <span className="text-[10px] font-mono text-[#00F5A0] font-bold">1080p FHD</span>
+              )}
+              {asset.hindiAudioUrl && (
+                <span className="text-[10px] font-mono bg-[#CCFF00] text-black px-1.5 py-0.2 rounded font-black border border-black shadow-[1px_1px_0px_#000]">
+                  HINDI
+                </span>
               )}
             </div>
           </div>

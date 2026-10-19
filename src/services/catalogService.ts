@@ -288,6 +288,10 @@ export class CatalogService {
         ? epTitle
         : `${franchise.name}: ${epTitle}`;
 
+    const hindiAudioUrl = episode.hindiAudioFileId
+      ? `${cfProxy}/stream?id=${episode.hindiAudioFileId}`
+      : undefined;
+
     return {
       id: episode.id,
       tmdbId: episode.tmdbId || franchise.tmdbId,
@@ -302,6 +306,7 @@ export class CatalogService {
       episodeNumber: episode.episodeNumber,
       hasFullStream: Boolean(cloudflareUrl || directGdriveUrl),
       fileId: episode.fileId,
+      hindiAudioUrl,
       sources
     };
   }

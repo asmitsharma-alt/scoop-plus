@@ -35,6 +35,7 @@ export interface PlayableAsset {
   trailerKey?: string | null;
   licenseNotice?: string;
   fileId?: string;
+  hindiAudioUrl?: string;
 }
 
 export interface ContinueWatchingItem {
@@ -87,6 +88,7 @@ export interface CatalogEpisode {
   overview?: string;
   rating?: number;
   tmdbId?: number;
+  hindiAudioFileId?: string;
 }
 
 export interface CatalogSeason {
