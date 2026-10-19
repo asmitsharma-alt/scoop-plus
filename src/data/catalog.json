@@ -40060,7 +40060,9 @@
               "backdrop": "/b5d4e1V2wA9wN13VzH9VpWp5K3Y.jpg",
               "backdropUrl": "/b5d4e1V2wA9wN13VzH9VpWp5K3Y.jpg",
               "backdropPath": "/b5d4e1V2wA9wN13VzH9VpWp5K3Y.jpg",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_1.png",
+              "tmdbId": 280507,
+              "logoPath": "/84hAqm16Lk5tgB7esiIGIupac4m.png"
             },
             {
               "id": "doraemon_movie_2",
@@ -40083,7 +40085,7 @@
               "voteAverage": 6.797,
               "hindiAudioFileId": "1K__Q3bMmKayiCb9dNHZDOcUTLWRuh58u",
               "tmdbId": 64789,
-              "logoUrl": "/logos/logo_nobitas_dinosaur_1980.png",
+              "logoUrl": "/logos/logo_doraemon_movie_2.png",
               "logoPath": "/9z0ZtfoYVosbONqpyaPhCbr4qNb.png"
             },
             {
@@ -40106,7 +40108,9 @@
               "backdropPath": "/a9exkrhcmpuRKVYW88f7cJxsosD.jpg",
               "voteAverage": 7,
               "hindiAudioFileId": "1YRTXHSVK5DBO_JtH5lOkxnqw16MgQ-Hv",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_3.png",
+              "tmdbId": 147576,
+              "logoPath": "/bmUx6dc7Bh8yIzvyfnRYbGUywZB.png"
             },
             {
               "id": "doraemon_movie_4",
@@ -40128,7 +40132,9 @@
               "backdropPath": "/wBBONMlfnrU2GxxN7X2pFDdZuRB.jpg",
               "voteAverage": 7.2,
               "hindiAudioFileId": "1nkf2MIuMMQtGqnZ2q2XaWA1nYaPHjX3z",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_4.png",
+              "tmdbId": 161704,
+              "logoPath": "/5mu4FTJAsuc3b8Ky4QhRkbZKXf4.png"
             },
             {
               "id": "doraemon_movie_5",
@@ -40151,7 +40157,7 @@
               "voteAverage": 6.7,
               "hindiAudioFileId": "1NulW_a6Lk8LD-35q4HOSpyMSV-B0vrrZ",
               "tmdbId": 72565,
-              "logoUrl": "/logos/logo_nobita_knights_dinosaurs_1987.png",
+              "logoUrl": "/logos/logo_doraemon_movie_5.png",
               "logoPath": "/lGm7EExGxM03yB06Wlk3nJ2DEtz.png"
             },
             {
@@ -40174,7 +40180,9 @@
               "backdropPath": "/8PQ9LIbaWBNElvNfdjbHl6LXxkH.jpg",
               "voteAverage": 7.167,
               "hindiAudioFileId": "1UWYQOr9GzDpnckvU2ygF-5SfwbHJwb80",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_6.png",
+              "tmdbId": 136241,
+              "logoPath": "/xtvoaabciWKVSipGfLVJs1HxSVC.png"
             },
             {
               "id": "doraemon_movie_7",
@@ -40196,7 +40204,9 @@
               "backdropPath": "/pPwR2VBB1Bo1SB5Tf205bY7vqbt.jpg",
               "voteAverage": 6.7,
               "hindiAudioFileId": "1U_-XMZ3HgAUIgc9FAMYzDnoVlvTPeuND",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_7.png",
+              "tmdbId": 142527,
+              "logoPath": "/6U0jDHKw4HNgfK00nK0ahtJJ9DB.png"
             },
             {
               "id": "doraemon_movie_8",
@@ -40218,7 +40228,9 @@
               "backdropPath": "/brKa6PMfnSyvdcDRPgLILYjNXRQ.jpg",
               "voteAverage": 6.7,
               "hindiAudioFileId": "1XjN-FrfPxlsQZZfkRGnOY60HkJL4bvdJ",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_8.png",
+              "tmdbId": 161707,
+              "logoPath": "/8mOGNcVeEbLi1CiThcxGlptSNAe.png"
             },
             {
               "id": "doraemon_movie_9",
@@ -40240,7 +40252,9 @@
               "backdropPath": "/zPeMn87CADz6hWLUGrkp1NFephH.jpg",
               "voteAverage": 7,
               "hindiAudioFileId": "1rX-MYS6pqEeFybY0SPOyHaNSZAFqutTs",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_9.png",
+              "tmdbId": 188403,
+              "logoPath": "/lawk5CuxCzKTOwOzBZGTfauWnWY.png"
             },
             {
               "id": "doraemon_movie_10",
@@ -40262,7 +40276,9 @@
               "backdropPath": "/zYGkFxhkECVW8f7wtF52ckpQak.jpg",
               "voteAverage": 7.128,
               "hindiAudioFileId": "1OMFj7b31K9p_t-sdzGrj0qphQFF5OSqi",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_10.png",
+              "tmdbId": 134162,
+              "logoPath": "/da6bV9VbnnCaRTu6yNfPz1tRxTf.png"
             },
             {
               "id": "doraemon_movie_11",
@@ -40284,7 +40300,9 @@
               "backdropPath": "/j3pr1JEpKmDL3n6h6CQwXHY0gkU.jpg",
               "voteAverage": 7.1,
               "hindiAudioFileId": "1VfPSpwhkXzGcDKeqyaSVUtvjQHU9-lDk",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_11.png",
+              "tmdbId": 161822,
+              "logoPath": "/AeprrZt0XG1BHVLdQwE1IV6lg4t.png"
             },
             {
               "id": "doraemon_movie_12",
@@ -40306,7 +40324,9 @@
               "backdropPath": "/j0IwNIMXOKmEQ16h4a8lOTBxQQ.jpg",
               "voteAverage": 7.4,
               "hindiAudioFileId": "1JSYM7m6TKGvBVU9EptzHWk6O-gO9LYMr",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_12.png",
+              "tmdbId": 161715,
+              "logoPath": "/b97yQvOXq3irpvGc3YGu6Zs8qep.png"
             },
             {
               "id": "doraemon_movie_13",
@@ -40328,7 +40348,9 @@
               "backdropPath": "/gMjfhAQF1GqpmYlcuovQr5F8m5i.jpg",
               "voteAverage": 7.4,
               "hindiAudioFileId": "1CW39VDZehZsl7-cLeDZ-D9Gs31iXuPdG",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_13.png",
+              "tmdbId": 162069,
+              "logoPath": "/ngHIQ61aSdMsKYqG5oCqkdtJSWz.png"
             },
             {
               "id": "doraemon_movie_14",
@@ -40350,7 +40372,9 @@
               "backdropPath": "/3ZiF56geXM9SB9HVypg5hRwMUlF.jpg",
               "voteAverage": 7.5,
               "hindiAudioFileId": "11lrU0Z1z3bkGXKvioxU-CY3qpmnradEC",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_14.png",
+              "tmdbId": 106164,
+              "logoPath": "/gYJkYmR548oU8fc6DOcoWuM3BxE.png"
             },
             {
               "id": "doraemon_movie_15",
@@ -40372,7 +40396,9 @@
               "backdropPath": "/4ofhoJITwalbvhP5VeHX89Dnc8m.jpg",
               "voteAverage": 6.75,
               "hindiAudioFileId": "17EdYqMbvfvIFbvfh5vMWWiHZHLrOPor8",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_15.png",
+              "tmdbId": 163394,
+              "logoPath": "/8wrOTgxxne6B0ZoEcf61jMavqHm.png"
             },
             {
               "id": "doraemon_movie_16",
@@ -40394,7 +40420,9 @@
               "backdropPath": "/jrxJ3RB4DQcHphoTmWbVa9WHTMd.jpg",
               "voteAverage": 6.587,
               "hindiAudioFileId": "1DNucVIpLaCr-Bl5vNVXjbup1v5h3k_kY",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_16.png",
+              "tmdbId": 105444,
+              "logoPath": "/7mhSc29MajsHT6P9stfDKcDSWaP.png"
             },
             {
               "id": "doraemon_movie_17",
@@ -40416,7 +40444,9 @@
               "backdropPath": "/2VwTQaGE1YX5S2ocp3NQTsTF1NP.jpg",
               "voteAverage": 6.4,
               "hindiAudioFileId": "1AnIxwo18CbpXzS98VgmkaPGHQoMciH4G",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_17.png",
+              "tmdbId": 162072,
+              "logoPath": "/p8Wdy6bkQZo874ro6SUCsoXn6UF.png"
             },
             {
               "id": "doraemon_movie_18",
@@ -40438,7 +40468,9 @@
               "backdropPath": "/lAVKN2C4wHZBPmTFHOMOhaIqzvT.jpg",
               "voteAverage": 7,
               "hindiAudioFileId": "1a6VPKstZQMQmyL7P00f3-BSQmqkMKTQU",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_18.png",
+              "tmdbId": 31352,
+              "logoPath": "/bfuFrVdotN8NevxeKF8xHH5uG07.png"
             },
             {
               "id": "doraemon_movie_19",
@@ -40460,7 +40492,9 @@
               "backdropPath": "/7Zsy8WmXEJOCQiEhve9kOGh2JOi.jpg",
               "voteAverage": 7.1,
               "hindiAudioFileId": "1Op7SVRT1AkEscC7p1XrBA4_jdih1HCLV",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_19.png",
+              "tmdbId": 162092,
+              "logoPath": "/krBK9dnqx6ULuGL2GGlThjCMvGJ.png"
             },
             {
               "id": "doraemon_movie_20",
@@ -40482,7 +40516,9 @@
               "backdropPath": "/oYp4mptxvVaJTutVXSS9Akzet5j.jpg",
               "voteAverage": 6.5,
               "hindiAudioFileId": "1AwVaJTE0ajUho0pRuhQ7-7us2yB2om-r",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_20.png",
+              "tmdbId": 162095,
+              "logoPath": "/nTmQPvOXgOGDH2AFIaUyKighSTF.png"
             },
             {
               "id": "doraemon_movie_21",
@@ -40504,7 +40540,9 @@
               "backdropPath": "/mJc4c2eN1bwRhNZfjDKukzNerYx.jpg",
               "voteAverage": 7.222,
               "hindiAudioFileId": "1pAnXYIzpBz5dVghsEIoBNGP1nWsTdyZ8",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_21.png",
+              "tmdbId": 98613,
+              "logoPath": "/i5u4eVZmK8pP939bHJkvGEye5To.png"
             },
             {
               "id": "doraemon_movie_22",
@@ -40526,7 +40564,9 @@
               "backdropPath": "/rP4Ux34xGxabCeumL1wHNxZSxNr.jpg",
               "voteAverage": 7.417,
               "hindiAudioFileId": "1p0s43tKzjAzwJORY4aZZv21ayuEplDHn",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_22.png",
+              "tmdbId": 192904,
+              "logoPath": "/ugyq1sxOiBnNOAlKFQJojPv35T2.png"
             },
             {
               "id": "doraemon_movie_23",
@@ -40548,7 +40588,9 @@
               "backdropPath": "/fCrErWTy5YXrzN3NbDoolHwB4b.jpg",
               "voteAverage": 7.221,
               "hindiAudioFileId": "1ONyTpoekf-JGhm9bcds9-WxkdxtrChtp",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_23.png",
+              "tmdbId": 52795,
+              "logoPath": "/hwP1U0OYEKVa4XlJlYJX0tejr0U.png"
             },
             {
               "id": "doraemon_movie_24",
@@ -40570,7 +40612,9 @@
               "backdropPath": "/9kRAyJHknHsNUnavRAFC29OSy7C.jpg",
               "voteAverage": 6.8,
               "hindiAudioFileId": "1M6AuhC8Hx1LzEFDTmX-aeqyj6pYhPcq6",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_24.png",
+              "tmdbId": 136686,
+              "logoPath": "/7eNt9zvCjybmK3GI56MHPyRywXh.png"
             },
             {
               "id": "doraemon_movie_25",
@@ -40592,7 +40636,9 @@
               "backdropPath": "/4VFRn5xcD8o3qUMrSShm3I6zpfl.jpg",
               "voteAverage": 6.79,
               "hindiAudioFileId": "1g5KFrcxtNiV9alEswwJfBmBs-R7i4Sov",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_25.png",
+              "tmdbId": 95935,
+              "logoPath": "/6zMhuBTpkyWiRdsmf2vT6YXKqEm.png"
             },
             {
               "id": "doraemon_movie_26",
@@ -40614,7 +40660,9 @@
               "backdropPath": "/6Aj4LfIOhG85obqGE3O0WvpQzqw.jpg",
               "voteAverage": 6.9,
               "hindiAudioFileId": "1mOhPDQWicNovekWpuDlqZdPr-LIJvQDA",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_26.png",
+              "tmdbId": 86184,
+              "logoPath": "/iueODokNtgWq0C9n5dpeHziHuNY.png"
             },
             {
               "id": "doraemon_movie_27",
@@ -40636,7 +40684,9 @@
               "backdropPath": "/vA4T6wydyu8xpcN7ZB7YhTbCfig.jpg",
               "voteAverage": 7.37,
               "hindiAudioFileId": "1aQV_CQIFghXlNIl6SZ_9LTzVmEMdElQI",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_27.png",
+              "tmdbId": 137227,
+              "logoPath": "/vsW9elKrQN9AOcwbNGLjuV10RWR.png"
             },
             {
               "id": "doraemon_movie_28",
@@ -40658,7 +40708,9 @@
               "backdropPath": "/jxIcuIIHEGeT9RZ1zE9UBI3WzxS.jpg",
               "voteAverage": 6.8,
               "hindiAudioFileId": "1WC4-us1_TyizcLkqo46tlilWQg7v9itA",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_28.png",
+              "tmdbId": 160642,
+              "logoPath": "/m5dwhWlZvL00rSXLwMkHSBDRsKJ.png"
             },
             {
               "id": "doraemon_movie_29",
@@ -40680,7 +40732,9 @@
               "backdropPath": "/uaB1DimUo578ETyDsfturtmUZbi.jpg",
               "voteAverage": 6.519,
               "hindiAudioFileId": "1jKyc5aycGY52mfq9cBk5cbrfdukzu56m",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_29.png",
+              "tmdbId": 218726,
+              "logoPath": "/kU36J3rF9e98kkhFVgfA8BvBZXJ.png"
             },
             {
               "id": "doraemon_movie_30",
@@ -40702,7 +40756,9 @@
               "backdropPath": "/u9S16gXvAO9QbeNu8Y81fUwgWm7.jpg",
               "voteAverage": 6.235,
               "hindiAudioFileId": "1_o8rDJdAnz3NhPzm54va9Mtb79KDGgyx",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_30.png",
+              "tmdbId": 285812,
+              "logoPath": "/1MquuiJXVyzrE1idcNw3NGILNbt.png"
             },
             {
               "id": "doraemon_movie_31",
@@ -40724,7 +40780,9 @@
               "backdropPath": "/zy1laRytpaHGv5LTcU2xFh6KsGI.jpg",
               "voteAverage": 6.239,
               "hindiAudioFileId": "1Urxv7GMk5uFPX3Sq3sRWtNmaBxo9UkAn",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_31.png",
+              "tmdbId": 350650,
+              "logoPath": "/lCRzfstQmKszQnzXLUVFZmMHclU.png"
             },
             {
               "id": "doraemon_movie_32",
@@ -40746,7 +40804,9 @@
               "backdropPath": "/3W2I33pTXWMiH8py382Zg86OB9Q.jpg",
               "voteAverage": 6.544,
               "hindiAudioFileId": "1tUHLZdaz3B8jGoZMDe9kjOpYFm0YztdD",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_32.png",
+              "tmdbId": 462677,
+              "logoPath": "/15NqP3AlnnBEyloS03hqvtwuW5I.png"
             },
             {
               "id": "doraemon_movie_33",
@@ -40768,7 +40828,9 @@
               "backdropPath": "/anb6GDkC5dOnBDkGehxZdPdUrfr.jpg",
               "voteAverage": 7,
               "hindiAudioFileId": "1VSAfMHArcT0qyj1p6Lu7svPnD4MiXib_",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_33.png",
+              "tmdbId": 495925,
+              "logoPath": "/x1LIsRRBHhNFQ78I1vZuiorGrcq.png"
             },
             {
               "id": "doraemon_movie_34",
@@ -40790,7 +40852,9 @@
               "backdropPath": "/9AmRLvf2xpVQ5vf2zouIwcGMz6n.jpg",
               "voteAverage": 7.3,
               "hindiAudioFileId": "1oVLBhkap5vXNR5wbQMvQZghmdGLSK8GF",
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_34.png",
+              "tmdbId": 575222,
+              "logoPath": "/v0nLLmRSdfOBa1BLywa8nmGqqDR.png"
             },
             {
               "id": "doraemon_movie_35",
@@ -40813,7 +40877,7 @@
               "voteAverage": 7.3,
               "hindiAudioFileId": "17MuVgyUzbwre88TBpNi1cROpuGzpe-yR",
               "tmdbId": 682153,
-              "logoUrl": "/logos/logo_nobitas_new_dinosaur_2020.png",
+              "logoUrl": "/logos/logo_doraemon_movie_35.png",
               "logoPath": "/zGDGyBljWj6ulWIM51ufmX1QWRX.png"
             },
             {
@@ -40835,7 +40899,9 @@
               "backdropUrl": "/iflKt34Ck2JpY2PY9wW1zwdJgJi.jpg",
               "backdropPath": "/iflKt34Ck2JpY2PY9wW1zwdJgJi.jpg",
               "voteAverage": 6.5,
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_36.png",
+              "tmdbId": 782054,
+              "logoPath": "/zytjPQLr25iIwXjiBJ7xahf3atW.png"
             },
             {
               "id": "doraemon_movie_37",
@@ -40856,7 +40922,9 @@
               "backdropUrl": "/zaAo7ytwAIaQZxIPBC4kfRSPlM0.jpg",
               "backdropPath": "/zaAo7ytwAIaQZxIPBC4kfRSPlM0.jpg",
               "voteAverage": 7.102,
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_37.png",
+              "tmdbId": 1030587,
+              "logoPath": "/dzuYiALqMjOCx2f2AwLFM51rA9m.png"
             },
             {
               "id": "doraemon_movie_38",
@@ -40877,7 +40945,9 @@
               "backdropUrl": "/Z3mSxuPRNiFYxf1LBoGz3YrJzC.jpg",
               "backdropPath": "/Z3mSxuPRNiFYxf1LBoGz3YrJzC.jpg",
               "voteAverage": 6.75,
-              "logoUrl": "/logos/logo_doraemon.png"
+              "logoUrl": "/logos/logo_doraemon_movie_38.png",
+              "tmdbId": 1148677,
+              "logoPath": "/eC1JekgdWCCdWaK2vbQsm8JwCcN.png"
             },
             {
               "id": "doraemon_movie_39",
@@ -40898,7 +40968,8 @@
               "backdropUrl": "/1aABIiqBY7yoQESE8qWvR0w9bJZ.jpg",
               "backdropPath": "/1aABIiqBY7yoQESE8qWvR0w9bJZ.jpg",
               "logoUrl": "/logos/stand_by_me_doraemon_1_logo_en.png",
-              "tmdbId": 265712
+              "tmdbId": 265712,
+              "logoPath": "/fecSkePkQvoNK64P67bsp3Vmhst.png"
             },
             {
               "id": "doraemon_movie_40",
@@ -40919,7 +40990,8 @@
               "backdropUrl": "/yM6YjOtxo8q5lHq3Jk0H0xI2tWp.jpg",
               "backdropPath": "/yM6YjOtxo8q5lHq3Jk0H0xI2tWp.jpg",
               "logoUrl": "/logos/stand_by_me_doraemon_2_logo_en.png",
-              "tmdbId": 728754
+              "tmdbId": 728754,
+              "logoPath": "/lVgNiy1enHkHLtNa1dngSCHhJhJ.png"
             }
           ]
         }

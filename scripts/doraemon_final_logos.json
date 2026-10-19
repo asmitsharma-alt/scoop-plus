@@ -1,0 +1,362 @@
+[
+  {
+    "index": 1,
+    "id": "doraemon_movie_1",
+    "title": "00. Doraemon (1995) - 2112 The Birth of Doraemon 1080p AMZN WEB-DL [Hindi 2.0]",
+    "tmdbId": 280507,
+    "logoPath": "/84hAqm16Lk5tgB7esiIGIupac4m.png",
+    "logoLang": "ja",
+    "totalLogos": 1
+  },
+  {
+    "index": 2,
+    "id": "doraemon_movie_2",
+    "title": "Movie 01 Nobita's Dinosaur (1980)",
+    "tmdbId": 64789,
+    "logoPath": "/9z0ZtfoYVosbONqpyaPhCbr4qNb.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 3,
+    "id": "doraemon_movie_3",
+    "title": "Movie 04 Nobita and the Castle of the Undersea Devil (1983)",
+    "tmdbId": 147576,
+    "logoPath": "/bmUx6dc7Bh8yIzvyfnRYbGUywZB.png",
+    "logoLang": "none",
+    "totalLogos": 3
+  },
+  {
+    "index": 4,
+    "id": "doraemon_movie_4",
+    "title": "Movie 06 Nobita's Little Star Wars (1985)",
+    "tmdbId": 161704,
+    "logoPath": "/5mu4FTJAsuc3b8Ky4QhRkbZKXf4.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 5,
+    "id": "doraemon_movie_5",
+    "title": "Movie 08 Nobita and the Knights on Dinosaurs (1987)",
+    "tmdbId": 72565,
+    "logoPath": "/lGm7EExGxM03yB06Wlk3nJ2DEtz.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 6,
+    "id": "doraemon_movie_6",
+    "title": "Movie 09 Nobita's Parallel Journey to the West (1988)",
+    "tmdbId": 136241,
+    "logoPath": "/xtvoaabciWKVSipGfLVJs1HxSVC.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 7,
+    "id": "doraemon_movie_7",
+    "title": "Movie 10 Nobita and the Birth of Japan (1989)",
+    "tmdbId": 142527,
+    "logoPath": "/6U0jDHKw4HNgfK00nK0ahtJJ9DB.png",
+    "logoLang": "none",
+    "totalLogos": 1
+  },
+  {
+    "index": 8,
+    "id": "doraemon_movie_8",
+    "title": "Movie 11 Nobita and the Animal Planet (1990)",
+    "tmdbId": 161707,
+    "logoPath": "/8mOGNcVeEbLi1CiThcxGlptSNAe.png",
+    "logoLang": "ja",
+    "totalLogos": 3
+  },
+  {
+    "index": 9,
+    "id": "doraemon_movie_9",
+    "title": "Movie 12 Nobita's Dorabian Nights (1991)",
+    "tmdbId": 188403,
+    "logoPath": "/lawk5CuxCzKTOwOzBZGTfauWnWY.png",
+    "logoLang": "none",
+    "totalLogos": 2
+  },
+  {
+    "index": 10,
+    "id": "doraemon_movie_10",
+    "title": "Movie 13 Nobita and the Kingdom of Clouds (1992)",
+    "tmdbId": 134162,
+    "logoPath": "/da6bV9VbnnCaRTu6yNfPz1tRxTf.png",
+    "logoLang": "none",
+    "totalLogos": 3
+  },
+  {
+    "index": 11,
+    "id": "doraemon_movie_11",
+    "title": "Movie 14 Nobita and the Tin Labyrinth (1993)",
+    "tmdbId": 161822,
+    "logoPath": "/AeprrZt0XG1BHVLdQwE1IV6lg4t.png",
+    "logoLang": "none",
+    "totalLogos": 2
+  },
+  {
+    "index": 12,
+    "id": "doraemon_movie_12",
+    "title": "Movie 15 Nobita's Three Visionary Swordsmen (1994)",
+    "tmdbId": 161715,
+    "logoPath": "/b97yQvOXq3irpvGc3YGu6Zs8qep.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 13,
+    "id": "doraemon_movie_13",
+    "title": "Movie 16 Nobita's Diary on the Creation of the World (1995)",
+    "tmdbId": 162069,
+    "logoPath": "/ngHIQ61aSdMsKYqG5oCqkdtJSWz.png",
+    "logoLang": "none",
+    "totalLogos": 2
+  },
+  {
+    "index": 14,
+    "id": "doraemon_movie_14",
+    "title": "Movie 17 Nobita and the Galaxy Super-Express (1996)",
+    "tmdbId": 106164,
+    "logoPath": "/gYJkYmR548oU8fc6DOcoWuM3BxE.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 15,
+    "id": "doraemon_movie_15",
+    "title": "Movie 18 Nobita and the Spiral City (1997)",
+    "tmdbId": 163394,
+    "logoPath": "/8wrOTgxxne6B0ZoEcf61jMavqHm.png",
+    "logoLang": "none",
+    "totalLogos": 1
+  },
+  {
+    "index": 16,
+    "id": "doraemon_movie_16",
+    "title": "Movie 19 Nobita's Great Adventure in the South Seas (1998)",
+    "tmdbId": 105444,
+    "logoPath": "/7mhSc29MajsHT6P9stfDKcDSWaP.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 17,
+    "id": "doraemon_movie_17",
+    "title": "Movie 20 Nobita Drifts in the Universe (1999)",
+    "tmdbId": 162072,
+    "logoPath": "/p8Wdy6bkQZo874ro6SUCsoXn6UF.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 18,
+    "id": "doraemon_movie_18",
+    "title": "Movie 21 Nobita and the Legend of the Sun King (2000)",
+    "tmdbId": 31352,
+    "logoPath": "/bfuFrVdotN8NevxeKF8xHH5uG07.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 19,
+    "id": "doraemon_movie_19",
+    "title": "Movie 22 Nobita and the Winged Braves (2001)",
+    "tmdbId": 162092,
+    "logoPath": "/krBK9dnqx6ULuGL2GGlThjCMvGJ.png",
+    "logoLang": "zh",
+    "totalLogos": 1
+  },
+  {
+    "index": 20,
+    "id": "doraemon_movie_20",
+    "title": "Movie 23 Nobita in the Robot Kingdom (2002)",
+    "tmdbId": 162095,
+    "logoPath": "/nTmQPvOXgOGDH2AFIaUyKighSTF.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 21,
+    "id": "doraemon_movie_21",
+    "title": "Movie 24 Nobita and the Windmasters (2003)",
+    "tmdbId": 98613,
+    "logoPath": "/i5u4eVZmK8pP939bHJkvGEye5To.png",
+    "logoLang": "ja",
+    "totalLogos": 3
+  },
+  {
+    "index": 22,
+    "id": "doraemon_movie_22",
+    "title": "Movie 25 Nobita in the Wan-Nyan Spacetime Odyssey (2004)",
+    "tmdbId": 192904,
+    "logoPath": "/ugyq1sxOiBnNOAlKFQJojPv35T2.png",
+    "logoLang": "none",
+    "totalLogos": 3
+  },
+  {
+    "index": 23,
+    "id": "doraemon_movie_23",
+    "title": "Movie 27 Nobita's New Great Adventure into the Underworld (2007)",
+    "tmdbId": 52795,
+    "logoPath": "/hwP1U0OYEKVa4XlJlYJX0tejr0U.png",
+    "logoLang": "ja",
+    "totalLogos": 3
+  },
+  {
+    "index": 24,
+    "id": "doraemon_movie_24",
+    "title": "Movie 28 Nobita and the Green Giant Legend (2008)",
+    "tmdbId": 136686,
+    "logoPath": "/7eNt9zvCjybmK3GI56MHPyRywXh.png",
+    "logoLang": "ja",
+    "totalLogos": 3
+  },
+  {
+    "index": 25,
+    "id": "doraemon_movie_25",
+    "title": "Movie 29 Nobita's Spaceblazer (2009)",
+    "tmdbId": 95935,
+    "logoPath": "/6zMhuBTpkyWiRdsmf2vT6YXKqEm.png",
+    "logoLang": "ja",
+    "totalLogos": 3
+  },
+  {
+    "index": 26,
+    "id": "doraemon_movie_26",
+    "title": "Movie 30 The Great Battle of the Mermaid King (2010)",
+    "tmdbId": 86184,
+    "logoPath": "/iueODokNtgWq0C9n5dpeHziHuNY.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 27,
+    "id": "doraemon_movie_27",
+    "title": "Movie 31 Nobita and the New Steel Troops (2011)",
+    "tmdbId": 137227,
+    "logoPath": "/vsW9elKrQN9AOcwbNGLjuV10RWR.png",
+    "logoLang": "en",
+    "totalLogos": 5
+  },
+  {
+    "index": 28,
+    "id": "doraemon_movie_28",
+    "title": "Movie 32 Nobita and the Island of Miracles (2012)",
+    "tmdbId": 160642,
+    "logoPath": "/m5dwhWlZvL00rSXLwMkHSBDRsKJ.png",
+    "logoLang": "ja",
+    "totalLogos": 2
+  },
+  {
+    "index": 29,
+    "id": "doraemon_movie_29",
+    "title": "Movie 33 Nobita's Secret Gadget Museum (2013)",
+    "tmdbId": 218726,
+    "logoPath": "/kU36J3rF9e98kkhFVgfA8BvBZXJ.png",
+    "logoLang": "en",
+    "totalLogos": 3
+  },
+  {
+    "index": 30,
+    "id": "doraemon_movie_30",
+    "title": "Movie 34 New Nobita's Great Demon Peko (2014)",
+    "tmdbId": 285812,
+    "logoPath": "/1MquuiJXVyzrE1idcNw3NGILNbt.png",
+    "logoLang": "en",
+    "totalLogos": 5
+  },
+  {
+    "index": 31,
+    "id": "doraemon_movie_31",
+    "title": "Movie 35 Nobita's Space Heroes (2015)",
+    "tmdbId": 350650,
+    "logoPath": "/lCRzfstQmKszQnzXLUVFZmMHclU.png",
+    "logoLang": "en",
+    "totalLogos": 4
+  },
+  {
+    "index": 32,
+    "id": "doraemon_movie_32",
+    "title": "Movie 37 Nobita's Great Adventure in Antarctica Kachi Kochi (2017)",
+    "tmdbId": 462677,
+    "logoPath": "/15NqP3AlnnBEyloS03hqvtwuW5I.png",
+    "logoLang": "ja",
+    "totalLogos": 4
+  },
+  {
+    "index": 33,
+    "id": "doraemon_movie_33",
+    "title": "Movie 38 Nobita's Treasure Island (2018)",
+    "tmdbId": 495925,
+    "logoPath": "/x1LIsRRBHhNFQ78I1vZuiorGrcq.png",
+    "logoLang": "en",
+    "totalLogos": 9
+  },
+  {
+    "index": 34,
+    "id": "doraemon_movie_34",
+    "title": "Movie 39 Nobita's Chronicle of the Moon Exploration (2019)",
+    "tmdbId": 575222,
+    "logoPath": "/v0nLLmRSdfOBa1BLywa8nmGqqDR.png",
+    "logoLang": "en",
+    "totalLogos": 9
+  },
+  {
+    "index": 35,
+    "id": "doraemon_movie_35",
+    "title": "Movie 40 Nobita's New Dinosaur (2020)",
+    "tmdbId": 682153,
+    "logoPath": "/zGDGyBljWj6ulWIM51ufmX1QWRX.png",
+    "logoLang": "en",
+    "totalLogos": 5
+  },
+  {
+    "index": 36,
+    "id": "doraemon_movie_36",
+    "title": "41. Doraemon - Nobita's Little Star Wars 2021 (2022) [Hindi Dub]",
+    "tmdbId": 782054,
+    "logoPath": "/zytjPQLr25iIwXjiBJ7xahf3atW.png",
+    "logoLang": "en",
+    "totalLogos": 6
+  },
+  {
+    "index": 37,
+    "id": "doraemon_movie_37",
+    "title": "42. Doraemon - Nobita's Sky Utopia (2023) 1080p [Hindi]",
+    "tmdbId": 1030587,
+    "logoPath": "/dzuYiALqMjOCx2f2AwLFM51rA9m.png",
+    "logoLang": "en",
+    "totalLogos": 7
+  },
+  {
+    "index": 38,
+    "id": "doraemon_movie_38",
+    "title": "43. Doraemon - Nobita's Earth Symphony (2024) 1080p [Hindi]",
+    "tmdbId": 1148677,
+    "logoPath": "/eC1JekgdWCCdWaK2vbQsm8JwCcN.png",
+    "logoLang": "hi",
+    "totalLogos": 7
+  },
+  {
+    "index": 39,
+    "id": "doraemon_movie_39",
+    "title": "Doraemon Stand By Me 1 (2014) 1080p Hindi",
+    "tmdbId": 265712,
+    "logoPath": "/fecSkePkQvoNK64P67bsp3Vmhst.png",
+    "logoLang": "en",
+    "totalLogos": 5
+  },
+  {
+    "index": 40,
+    "id": "doraemon_movie_40",
+    "title": "Doraemon Stand By Me 2 (2020) 1080p Hindi",
+    "tmdbId": 728754,
+    "logoPath": "/lVgNiy1enHkHLtNa1dngSCHhJhJ.png",
+    "logoLang": "en",
+    "totalLogos": 7
+  }
+]
