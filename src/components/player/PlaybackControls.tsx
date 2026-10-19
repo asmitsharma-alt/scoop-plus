@@ -73,7 +73,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
   }, [isAnyMenuOpen, onMenuOpenChange]);
 
   const formatTime = (seconds: number) => {
-    if (isNaN(seconds) || seconds <= 0) return '00:00';
+    if (isNaN(seconds) || seconds <= 0 || !isFinite(seconds)) return '00:00';
     const hrs = Math.floor(seconds / 3600);
     const mins = Math.floor((seconds % 3600) / 60);
     const secs = Math.floor(seconds % 60);
@@ -83,7 +83,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
-  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const progressPercent = (duration > 0 && isFinite(duration)) ? (currentTime / duration) * 100 : 0;
 
   return (
     <div 

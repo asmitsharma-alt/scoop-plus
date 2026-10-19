@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Hls from 'hls.js';
+import mpegts from 'mpegts.js';
 import { 
   ArrowLeft, RotateCcw, 
   RotateCw, Loader2, ShieldAlert, ExternalLink, Play,
@@ -11,6 +12,13 @@ import { StorageService } from '../../services/storage';
 import { getTitleLogo, getTmdbImageUrl } from '../../services/tmdb';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
+
+// Known titles with MPEG-TS transport stream containers (start with 0x47 sync byte)
+const KNOWN_MPEGTS_IDS = new Set([
+  '170jrAqKBcixgiRfuNbqGnBcMo4BsEAfZ', // Shinchan Movie 08 (Villain Aur Dulhan)
+  '1voc0l-aXMat7F7lF1FakeTRfR0MZth8p', // Shinchan Movie 12 (Kasukabe Boys)
+  '1qF43-HlD93G_s2cM8J6cZ45X4C6a7rQ1', // Shinchan Movie 13 (Cactus Attack)
+]);
 
 export interface CustomVideoPlayerProps {
   asset: PlayableAsset;
@@ -36,6 +44,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const mpegtsRef = useRef<mpegts.Player | null>(null);
   const controlsTimerRef = useRef<number | null>(null);
   const progressSaveTimerRef = useRef<number | null>(null);
   const clickTimeoutRef = useRef<number | null>(null);
@@ -174,14 +183,21 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     setPlaybackError(null);
     setIsBuffering(true);
 
-    // Clean up previous instance
+    // Clean up previous instances
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
+    if (mpegtsRef.current) {
+      mpegtsRef.current.destroy();
+      mpegtsRef.current = null;
+    }
 
     const streamUrl = activeSource.url;
     const isHlsStream = activeSource.type === 'hls' || streamUrl.endsWith('.m3u8');
+    const isMpegTsStream = (activeSource.type as string) === 'mpegts' || Boolean(
+      asset.fileId && KNOWN_MPEGTS_IDS.has(asset.fileId)
+    );
 
     // Restore saved progress if any
     const savedProgress = StorageService.getProgress(
@@ -192,7 +208,13 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     );
 
     const onLoadedMetadata = () => {
-      setDuration(video.duration || 0);
+      const d = video.duration;
+      if (d && isFinite(d) && d > 0) {
+        setDuration(d);
+      } else {
+        const isMovie = asset.mediaType === 'movie' || Boolean(asset.franchiseId?.includes('movie'));
+        setDuration(isMovie ? 6000 : 1320);
+      }
       setIsBuffering(false);
       if (video.videoWidth && video.videoHeight) {
         setAspectRatio(video.videoWidth / video.videoHeight);
@@ -216,13 +238,51 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       setIsBuffering(false);
       console.warn('Video element encountered error loading stream:', video.error);
 
-      // If browser cannot decode this container format (e.g. MPEG-TS, MKV),
-      // all direct sources will fail with the same format mismatch.
-      // Immediately auto-activate Google Drive cloud streaming engine for instant playback!
-      if (video.error?.code === 4 && asset.fileId && !asset.fileId.startsWith('local-')) {
-        console.info('Unsupported container format detected (code 4). Instant auto-activation of Google Drive streaming engine for:', asset.title);
-        setUseDrivePreview(true);
-        return;
+      // If browser cannot decode this container format (code 4: MEDIA_ERR_SRC_NOT_SUPPORTED),
+      // attempt client-side MPEG-TS MSE transmuxing via mpegts.js into custom player!
+      if (video.error?.code === 4 && mpegts.isSupported() && !mpegtsRef.current) {
+        console.info('Direct HTML5 decoding failed with code 4. Initializing mpegts.js transmuxer for custom player playback:', asset.title);
+        try {
+          const player = mpegts.createPlayer({
+            type: 'mpegts',
+            isLive: false,
+            url: streamUrl
+          }, {
+            enableWorker: true,
+            lazyLoad: false
+          });
+
+          mpegtsRef.current = player;
+          player.attachMediaElement(video);
+          player.load();
+          const playPromise = player.play();
+          if (playPromise && typeof playPromise.then === 'function') {
+            playPromise.then(() => {
+              setIsPlaying(true);
+              setIsBuffering(false);
+            }).catch((err: unknown) => {
+              console.log('MPEGTS autoplay deferred by browser:', err);
+              setIsPlaying(false);
+              setIsBuffering(false);
+            });
+          } else {
+            setIsPlaying(true);
+            setIsBuffering(false);
+          }
+
+          player.on(mpegts.Events.ERROR, (type, detail, info) => {
+            console.warn('MPEGTS transmuxer error:', type, detail, info);
+            if (asset.sources && sourceIndex < (asset.sources.length - 1)) {
+              setSourceIndex(prev => prev + 1);
+            } else if (asset.fileId && !asset.fileId.startsWith('local-')) {
+              setUseDrivePreview(true);
+            }
+          });
+
+          return;
+        } catch (e) {
+          console.warn('Failed to start mpegts player on error:', e);
+        }
       }
 
       // If another fallback source exists in asset.sources, attempt it first
@@ -232,10 +292,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         return;
       }
 
-      // If all direct HTML5 sources fail (e.g. MPEG-TS container mismatch or GDrive quota),
-      // seamlessly auto-activate the Google Drive streaming engine
+      // If all direct HTML5 sources fail (e.g. GDrive quota), fallback to Google Drive stream
       if (asset.fileId && !asset.fileId.startsWith('local-')) {
-        console.info('Direct HTML5 playback failed. Auto-activating Google Drive streaming engine for:', asset.title);
+        console.info('All direct sources failed. Falling back to Google Drive streaming engine for:', asset.title);
         setUseDrivePreview(true);
         return;
       }
@@ -301,6 +360,51 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           setIsBuffering(false);
         });
       }
+    } else if (isMpegTsStream && mpegts.isSupported()) {
+      // Direct MPEG-TS transmuxing inside Custom Player
+      console.info('Initializing native mpegts.js transmuxer for custom player:', asset.title);
+      try {
+        const player = mpegts.createPlayer({
+          type: 'mpegts',
+          isLive: false,
+          url: streamUrl
+        }, {
+          enableWorker: true,
+          lazyLoad: false
+        });
+
+        mpegtsRef.current = player;
+        player.attachMediaElement(video);
+        player.load();
+
+        if (activeAudioUrl) {
+          setIsPlaying(false);
+          setIsBuffering(false);
+        } else {
+          const playPromise = player.play();
+          if (playPromise && typeof playPromise.then === 'function') {
+            playPromise.then(() => {
+              setIsPlaying(true);
+              setIsBuffering(false);
+            }).catch((err: unknown) => {
+              console.log('MPEGTS autoplay deferred by browser (user gesture required):', err);
+              setIsPlaying(false);
+              setIsBuffering(false);
+            });
+          } else {
+            setIsPlaying(true);
+            setIsBuffering(false);
+          }
+        }
+
+        player.on(mpegts.Events.ERROR, (type, detail, info) => {
+          console.warn('MPEGTS transmuxer error:', type, detail, info);
+          onError();
+        });
+      } catch (e) {
+        console.error('Failed to create mpegts player:', e);
+        onError();
+      }
     } else {
       // Direct MP4
       video.src = streamUrl;
@@ -328,6 +432,10 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
+      }
+      if (mpegtsRef.current) {
+        mpegtsRef.current.destroy();
+        mpegtsRef.current = null;
       }
     };
   }, [activeSource?.url, asset.id, sourceIndex]);
@@ -456,7 +564,8 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video) return;
-    const target = Math.max(0, Math.min(video.duration || 0, video.currentTime + seconds));
+    const maxDur = (video.duration && isFinite(video.duration) && video.duration > 0) ? video.duration : (duration || 6000);
+    const target = Math.max(0, Math.min(maxDur, video.currentTime + seconds));
     video.currentTime = target;
     if (audio && asset.hindiAudioUrl && audio.readyState >= 1) {
       audio.currentTime = target;
