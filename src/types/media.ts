@@ -35,6 +35,7 @@ export interface PlayableAsset {
   trailerKey?: string | null;
   licenseNotice?: string;
   fileId?: string;
+  hindiAudioFileId?: string;
   hindiAudioUrl?: string;
   audioTracksUrl?: string;
   logoUrl?: string | null;

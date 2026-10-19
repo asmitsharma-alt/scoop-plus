@@ -101,6 +101,8 @@ app.get('/tracks', (req, res) => {
   const sourceUrl = getSourceUrl(fileId);
   const args = [
     '-v', 'quiet',
+    '-analyzeduration', '1000000',
+    '-probesize', '1000000',
     '-print_format', 'json',
     '-show_streams',
     '-select_streams', 'a',
@@ -180,6 +182,10 @@ app.get('/stream-audio', (req, res) => {
   const ffmpegArgs = [
     '-hide_banner',
     '-loglevel', 'error',
+    '-analyzeduration', '500000',
+    '-probesize', '500000',
+    '-fflags', '+nobuffer+fastseek',
+    '-flush_packets', '1',
     ...(startTime > 0 ? ['-ss', String(startTime)] : []),
     '-reconnect', '1',
     '-reconnect_streamed', '1',

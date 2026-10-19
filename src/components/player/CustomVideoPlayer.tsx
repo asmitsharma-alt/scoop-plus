@@ -124,16 +124,19 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     };
   }, [asset.id, asset.tmdbId, asset.mediaType, asset.logoUrl, asset.logoPath]);
 
-  // Multiple Audio Tracks (Catalyst AppSail Hybrid Engine)
+  // Multiple Audio Tracks (Catalyst AppSail Hybrid Engine + Direct Edge CDN)
   const [selectedAudioTrack, setSelectedAudioTrack] = useState<number>(1);
   const [availableAudioTracks, setAvailableAudioTracks] = useState<{ index: number; label: string; language: string }[]>(
     asset.audioTracksUrl ? [
       { index: 1, label: 'Hindi (Dub)', language: 'hin' },
       { index: 0, label: 'Japanese (Original)', language: 'jpn' }
+    ] : asset.hindiAudioUrl ? [
+      { index: 1, label: 'Hindi (Dub)', language: 'hin' },
+      { index: 0, label: 'Original', language: 'orig' }
     ] : []
   );
 
-  // Fetch live audio track discovery from AppSail
+  // Fetch live audio track discovery from AppSail if applicable
   useEffect(() => {
     if (asset.audioTracksUrl) {
       fetch(asset.audioTracksUrl)
@@ -142,8 +145,8 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           if (data && data.tracks && data.tracks.length > 0) {
             setAvailableAudioTracks(data.tracks.map((t: any) => ({
               index: t.index,
-              label: t.label || (t.index === 1 ? 'Hindi' : 'Japanese'),
-              language: t.language || (t.index === 1 ? 'hin' : 'jpn')
+              label: t.label || (t.index === 1 ? 'Hindi' : (t.index === 0 ? 'Japanese' : `Track ${t.index + 1}`)),
+              language: t.language || (t.index === 1 ? 'hin' : (t.index === 0 ? 'jpn' : 'und'))
             })));
           }
         })
@@ -151,23 +154,98 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     }
   }, [asset.audioTracksUrl]);
 
-  // Current active audio stream URL
-  const activeAudioUrl = asset.audioTracksUrl && asset.fileId
-    ? `https://scoop-audio-50046883835.development.catalystappsail.in/stream-audio?id=${asset.fileId}&track=${selectedAudioTrack}`
-    : asset.hindiAudioUrl;
+  // Current active audio stream URL:
+  // If track is 1 (Hindi) and direct CDN URL exists, use direct CDN URL for sub-200ms loading and byte-range seeking!
+  // Otherwise fall back to on-the-fly AppSail extraction stream.
+  const activeAudioUrl = (selectedAudioTrack === 1 && asset.hindiAudioUrl)
+    ? asset.hindiAudioUrl
+    : (asset.audioTracksUrl && asset.fileId)
+      ? `https://scoop-audio-50046883835.development.catalystappsail.in/stream-audio?id=${asset.fileId}&track=${selectedAudioTrack}`
+      : asset.hindiAudioUrl;
+
+  // External audio is active when an external track is configured and user hasn't selected embedded native track 0
+  const isExternalAudioActive = Boolean(activeAudioUrl && (!asset.audioTracksUrl || selectedAudioTrack !== 0));
 
   const handleAudioTrackChange = (newTrackIndex: number) => {
+    if (newTrackIndex === selectedAudioTrack) return;
     setSelectedAudioTrack(newTrackIndex);
     const audio = audioRef.current;
     const video = videoRef.current;
-    if (audio && video && asset.fileId) {
-      const curTime = video.currentTime;
-      audio.src = `https://scoop-audio-50046883835.development.catalystappsail.in/stream-audio?id=${asset.fileId}&track=${newTrackIndex}&ss=${curTime}`;
-      audio.currentTime = curTime;
-      if (!video.paused) {
+    if (!video) return;
+
+    // Case 1: Switching to Track 0 (Original embedded audio in video) -> Instant 0ms switch!
+    if (newTrackIndex === 0) {
+      if (audio) {
+        audio.pause();
+        audio.muted = true;
+      }
+      video.muted = isMuted;
+      video.volume = volume;
+      return;
+    }
+
+    // Case 2: Switching to external track (Hindi / Track 1 or dynamic track)
+    const targetUrl = (newTrackIndex === 1 && asset.hindiAudioUrl)
+      ? asset.hindiAudioUrl
+      : (asset.fileId
+        ? `https://scoop-audio-50046883835.development.catalystappsail.in/stream-audio?id=${asset.fileId}&track=${newTrackIndex}`
+        : asset.hindiAudioUrl);
+
+    if (!audio || !targetUrl) return;
+
+    // Mute video so embedded audio does not overlap
+    video.muted = true;
+
+    // If audio element is already configured with this target URL:
+    if (audio.src === targetUrl || audio.currentSrc === targetUrl) {
+      audio.muted = isMuted;
+      audio.volume = volume;
+      audio.playbackRate = playbackSpeed;
+      if (Math.abs(audio.currentTime - video.currentTime) > 0.1) {
+        audio.currentTime = video.currentTime;
+      }
+      if (!video.paused && audio.paused) {
         audio.play().catch(() => {});
       }
+      return;
     }
+
+    // Otherwise load new audio source with soft crossfade
+    const prevVol = isMuted ? 0 : volume;
+    audio.volume = 0;
+    audio.src = targetUrl;
+    audio.muted = isMuted;
+    audio.playbackRate = playbackSpeed;
+
+    const onCanPlay = () => {
+      audio.removeEventListener('canplay', onCanPlay);
+      if (videoRef.current) {
+        audio.currentTime = videoRef.current.currentTime;
+      }
+      if (videoRef.current && !videoRef.current.paused) {
+        audio.play().then(() => {
+          // Micro ramp (60ms) to eliminate popping
+          let rampStep = 0;
+          const rampTimer = setInterval(() => {
+            rampStep++;
+            if (audio) {
+              audio.volume = Math.min(prevVol, (rampStep / 6) * prevVol);
+            }
+            if (rampStep >= 6) {
+              clearInterval(rampTimer);
+              if (audio) audio.volume = prevVol;
+            }
+          }, 10);
+        }).catch(() => {
+          if (audio) audio.volume = prevVol;
+        });
+      } else {
+        audio.volume = prevVol;
+      }
+    };
+
+    audio.addEventListener('canplay', onCanPlay);
+    audio.load();
   };
 
   // Pick active source with fallback support
@@ -221,7 +299,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       }
       if (savedProgress && savedProgress.currentTime > 5 && savedProgress.currentTime < (video.duration - 15)) {
         video.currentTime = savedProgress.currentTime;
-        if (audioRef.current && activeAudioUrl) {
+        if (audioRef.current && isExternalAudioActive) {
           audioRef.current.currentTime = savedProgress.currentTime;
         }
       }
@@ -377,9 +455,21 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         player.attachMediaElement(video);
         player.load();
 
-        if (activeAudioUrl) {
-          setIsPlaying(false);
-          setIsBuffering(false);
+        if (isExternalAudioActive) {
+          const playPromise = player.play();
+          const aPromise = audioRef.current?.play();
+          if (playPromise && typeof playPromise.then === 'function') {
+            playPromise.then(() => {
+              setIsPlaying(true);
+              setIsBuffering(false);
+            }).catch(() => {
+              setIsPlaying(false);
+              setIsBuffering(false);
+            });
+          }
+          if (aPromise) {
+            aPromise.catch(() => {});
+          }
         } else {
           const playPromise = player.play();
           if (playPromise && typeof playPromise.then === 'function') {
@@ -408,10 +498,23 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     } else {
       // Direct MP4
       video.src = streamUrl;
-      // When separate Hindi audio track is present, require explicit user click so browser audio autoplay policy does not block sound
-      if (activeAudioUrl) {
-        setIsPlaying(false);
-        setIsBuffering(false);
+      if (isExternalAudioActive) {
+        // Attempt immediate playback while gracefully falling back to Play button if browser autoplay blocks sound
+        const vPromise = video.play();
+        const aPromise = audioRef.current?.play();
+        if (vPromise && typeof vPromise.then === 'function') {
+          vPromise.then(() => {
+            setIsPlaying(true);
+            setIsBuffering(false);
+          }).catch(() => {
+            // Autoplay deferred by browser policy - user can click big center play button
+            setIsPlaying(false);
+            setIsBuffering(false);
+          });
+        }
+        if (aPromise) {
+          aPromise.catch(() => {});
+        }
       } else {
         video.play().then(() => {
           setIsPlaying(true);
@@ -470,15 +573,15 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     };
   }, [asset]);
 
-  // 2b. Sync separate Hindi audio element with volume, muted state, and playback speed
+  // 2b. Sync separate external audio element with volume, muted state, and playback speed
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !activeAudioUrl) return;
+    if (!audio || !isExternalAudioActive) return;
 
     audio.volume = volume;
     audio.muted = isMuted;
     audio.playbackRate = playbackSpeed;
-  }, [volume, isMuted, playbackSpeed, activeAudioUrl]);
+  }, [volume, isMuted, playbackSpeed, isExternalAudioActive]);
 
   // 3. User Inactivity Controls Auto-Hide (3.5s inactivity timer)
   const resetControlsTimeout = useCallback(() => {
@@ -519,7 +622,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       // 1. Synchronously trigger both streams inside the user click stack so user activation is preserved
       const vPromise = video.play();
       let aPromise: Promise<void> | null = null;
-      if (audio && asset.hindiAudioUrl) {
+      if (audio && isExternalAudioActive) {
         if (audio.readyState >= 1) {
           audio.currentTime = video.currentTime;
         }
@@ -535,12 +638,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
       if (aPromise) {
         aPromise.catch((err) => {
-          console.warn('Hindi audio play error:', err);
+          console.warn('External audio play error:', err);
         });
       }
     } else {
       video.pause();
-      if (audio && asset.hindiAudioUrl) {
+      if (audio && isExternalAudioActive) {
         audio.pause();
       }
       setIsPlaying(false);
@@ -553,7 +656,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     const audio = audioRef.current;
     if (!video) return;
     video.currentTime = newTime;
-    if (audio && asset.hindiAudioUrl && audio.readyState >= 1) {
+    if (audio && isExternalAudioActive && audio.readyState >= 1) {
       audio.currentTime = newTime;
     }
     setCurrentTime(newTime);
@@ -567,7 +670,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     const maxDur = (video.duration && isFinite(video.duration) && video.duration > 0) ? video.duration : (duration || 6000);
     const target = Math.max(0, Math.min(maxDur, video.currentTime + seconds));
     video.currentTime = target;
-    if (audio && asset.hindiAudioUrl && audio.readyState >= 1) {
+    if (audio && isExternalAudioActive && audio.readyState >= 1) {
       audio.currentTime = target;
     }
     setCurrentTime(target);
@@ -633,10 +736,10 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const handleVolumeChange = (vol: number) => {
     const video = videoRef.current;
     const audio = audioRef.current;
-    if (video && !asset.hindiAudioUrl) {
+    if (video) {
       video.volume = vol;
     }
-    if (audio && asset.hindiAudioUrl) {
+    if (audio && isExternalAudioActive) {
       audio.volume = vol;
       if (vol > 0 && audio.paused && isPlaying) {
         audio.play().catch(() => {});
@@ -650,10 +753,10 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     const video = videoRef.current;
     const audio = audioRef.current;
     if (isMuted) {
-      if (video && !asset.hindiAudioUrl) {
+      if (video && !isExternalAudioActive) {
         video.muted = false;
       }
-      if (audio && asset.hindiAudioUrl) {
+      if (audio && isExternalAudioActive) {
         audio.muted = false;
         if (audio.paused && isPlaying) {
           audio.play().catch(() => {});
@@ -662,15 +765,15 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       setIsMuted(false);
       if (volume === 0) {
         const defaultVol = 0.5;
-        if (video && !asset.hindiAudioUrl) video.volume = defaultVol;
-        if (audio && asset.hindiAudioUrl) audio.volume = defaultVol;
+        if (video) video.volume = defaultVol;
+        if (audio && isExternalAudioActive) audio.volume = defaultVol;
         setVolume(defaultVol);
       }
     } else {
-      if (video && !asset.hindiAudioUrl) {
+      if (video) {
         video.muted = true;
       }
-      if (audio && asset.hindiAudioUrl) {
+      if (audio && isExternalAudioActive) {
         audio.muted = true;
       }
       setIsMuted(true);
@@ -682,7 +785,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     if (video) {
       video.playbackRate = speed;
     }
-    if (audioRef.current && asset.hindiAudioUrl) {
+    if (audioRef.current && isExternalAudioActive) {
       audioRef.current.playbackRate = speed;
     }
     setPlaybackSpeed(speed);
@@ -947,18 +1050,35 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         ref={videoRef}
         playsInline
         preload="auto"
-        muted={Boolean(asset.hindiAudioUrl) || isMuted}
+        muted={isExternalAudioActive || isMuted}
         className="w-full h-full object-contain cursor-pointer transition-all duration-150"
         onTimeUpdate={() => {
           if (videoRef.current) {
             const vTime = videoRef.current.currentTime;
             setCurrentTime(vTime);
-            // Re-sync Hindi audio stream if drift exceeds 300ms
-            if (audioRef.current && asset.hindiAudioUrl && !audioRef.current.paused && !videoRef.current.paused) {
+
+            // Re-sync external audio stream using Phase-Locked Loop (PLL) micro-tuning
+            if (audioRef.current && isExternalAudioActive && !audioRef.current.paused && !videoRef.current.paused) {
               if (audioRef.current.readyState >= 1) {
-                const drift = Math.abs(audioRef.current.currentTime - vTime);
-                if (drift > 0.3) {
+                const diff = audioRef.current.currentTime - vTime;
+                const absDrift = Math.abs(diff);
+
+                if (absDrift > 0.35) {
+                  // Large discrepancy (e.g. after major seek) -> Hard seek
                   audioRef.current.currentTime = vTime;
+                  audioRef.current.playbackRate = playbackSpeed;
+                } else if (absDrift > 0.035) {
+                  // Phase-Locked Loop (PLL) micro-tuning:
+                  // Smooth micro-pitch adjustments avoid audible clicks and buffer drops.
+                  // If audio is ahead (diff > 0), slow down slightly (0.96x).
+                  // If audio is lagging (diff < 0), speed up slightly (1.04x).
+                  const rateAdjust = diff > 0 ? 0.96 : 1.04;
+                  audioRef.current.playbackRate = playbackSpeed * rateAdjust;
+                } else {
+                  // In perfect phase lock (< 35ms drift, < 1 frame)
+                  if (audioRef.current.playbackRate !== playbackSpeed) {
+                    audioRef.current.playbackRate = playbackSpeed;
+                  }
                 }
               }
             }
@@ -968,15 +1088,15 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         onLoadedData={() => setIsBuffering(false)}
         onWaiting={() => {
           setIsBuffering(true);
-          // Only pause audio if video was already actively playing to prevent interrupting initial play()
-          if (audioRef.current && activeAudioUrl && isPlaying && !audioRef.current.paused) {
+          // Pause external audio while video buffers to maintain sync
+          if (audioRef.current && isExternalAudioActive && isPlaying && !audioRef.current.paused) {
             audioRef.current.pause();
           }
         }}
         onPlaying={() => {
           setIsBuffering(false);
           setIsPlaying(true);
-          if (audioRef.current && activeAudioUrl) {
+          if (audioRef.current && isExternalAudioActive) {
             const audio = audioRef.current;
             if (audio.readyState >= 1 && videoRef.current) {
               const drift = Math.abs(audio.currentTime - videoRef.current.currentTime);
@@ -990,12 +1110,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           }
         }}
         onSeeking={() => {
-          if (audioRef.current && activeAudioUrl && videoRef.current && audioRef.current.readyState >= 1) {
+          if (audioRef.current && isExternalAudioActive && videoRef.current && audioRef.current.readyState >= 1) {
             audioRef.current.currentTime = videoRef.current.currentTime;
           }
         }}
         onSeeked={() => {
-          if (audioRef.current && activeAudioUrl && videoRef.current) {
+          if (audioRef.current && isExternalAudioActive && videoRef.current) {
             if (audioRef.current.readyState >= 1) {
               audioRef.current.currentTime = videoRef.current.currentTime;
             }
@@ -1006,13 +1126,13 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         }}
         onPause={() => {
           setIsPlaying(false);
-          if (audioRef.current && activeAudioUrl) {
+          if (audioRef.current && isExternalAudioActive) {
             audioRef.current.pause();
           }
         }}
         onEnded={() => {
           setIsPlaying(false);
-          if (audioRef.current && activeAudioUrl) {
+          if (audioRef.current && isExternalAudioActive) {
             audioRef.current.pause();
             audioRef.current.currentTime = 0;
           }
@@ -1042,7 +1162,40 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           src={activeAudioUrl}
           preload="auto"
           playsInline
+          crossOrigin="anonymous"
           className="hidden"
+          onWaiting={() => {
+            // If external audio stalls/buffers, temporarily pause video to prevent desync
+            if (isExternalAudioActive && isPlaying && videoRef.current && !videoRef.current.paused) {
+              videoRef.current.pause();
+              setIsBuffering(true);
+            }
+          }}
+          onCanPlay={() => {
+            setIsBuffering(false);
+            // If video was playing or waiting for audio, resume together in sync
+            if (isExternalAudioActive && isPlaying && videoRef.current) {
+              if (Math.abs((audioRef.current?.currentTime || 0) - videoRef.current.currentTime) > 0.1) {
+                if (audioRef.current) audioRef.current.currentTime = videoRef.current.currentTime;
+              }
+              if (videoRef.current.paused) {
+                videoRef.current.play().catch(() => {});
+              }
+              if (audioRef.current && audioRef.current.paused) {
+                audioRef.current.play().catch(() => {});
+              }
+            }
+          }}
+          onPlaying={() => {
+            setIsBuffering(false);
+          }}
+          onError={(e) => {
+            console.warn('External audio track error, falling back to embedded video audio:', e);
+            if (videoRef.current) {
+              videoRef.current.muted = isMuted;
+              videoRef.current.volume = volume;
+            }
+          }}
         />
       )}
 

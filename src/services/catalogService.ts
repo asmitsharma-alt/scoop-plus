@@ -301,10 +301,11 @@ export class CatalogService {
       !episode.title.includes('Stand By Me') // Stand by Me movies are single track Hindi
     );
 
-    const hindiAudioUrl = isMultiAudioDoraemonMovie
-      ? `${appsailAudioService}/stream-audio?id=${episode.fileId}&track=1`
-      : episode.hindiAudioFileId
-        ? `${cfProxy}/stream?id=${episode.hindiAudioFileId}`
+    // Prefer direct Cloudflare CDN stream for pre-extracted Hindi audio (supports HTTP byte ranges and sub-200ms loading)
+    const hindiAudioUrl = episode.hindiAudioFileId
+      ? `${cfProxy}/stream?id=${episode.hindiAudioFileId}`
+      : isMultiAudioDoraemonMovie
+        ? `${appsailAudioService}/stream-audio?id=${episode.fileId}&track=1`
         : undefined;
 
     const audioTracksUrl = isMultiAudioDoraemonMovie
@@ -325,6 +326,7 @@ export class CatalogService {
       episodeNumber: episode.episodeNumber,
       hasFullStream: Boolean(cloudflareUrl || directGdriveUrl),
       fileId: episode.fileId,
+      hindiAudioFileId: episode.hindiAudioFileId,
       hindiAudioUrl,
       audioTracksUrl,
       logoUrl: episode.logoUrl || episode.logoPath || franchise.logoUrl || undefined,
