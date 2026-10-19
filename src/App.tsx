@@ -258,6 +258,7 @@ export default function App() {
   // Franchise reference shortcuts for Rails
   const pokemonFranchise = franchises.find(f => f.id === 'pokemon') || franchises[0];
   const doraemonMoviesFranchise = franchises.find(f => f.id === 'doraemon_movies') || franchises[0];
+  const shinchanMoviesFranchise = franchises.find(f => f.id === 'shinchan_movies') || franchises[0];
   const doraemonTvFranchise = franchises.find(f => f.id === 'doraemon') || franchises[0];
   const shinchanFranchise = franchises.find(f => f.id === 'shinchan') || franchises[0];
   const oggyFranchise = franchises.find(f => f.id === 'oggy') || franchises[0];
@@ -318,6 +319,18 @@ export default function App() {
               franchise={doraemonMoviesFranchise}
               onPlayEpisode={handlePlayEpisode}
               onViewAll={() => setSelectedFranchise(doraemonMoviesFranchise)}
+            />
+
+            {/* Rail 2: Shin-chan Theatrical Blockbusters & Specials */}
+            <EpisodeRail
+              title="Shin-chan: Theatrical Blockbusters & Specials"
+              badgeText={`${curatedRails.shinchanMovies.length} MOVIES • HINDI DUB`}
+              badgeColor="#FFD700"
+              icon={<Film className="w-4 h-4 text-[#FFD700]" />}
+              episodes={curatedRails.shinchanMovies}
+              franchise={shinchanMoviesFranchise}
+              onPlayEpisode={handlePlayEpisode}
+              onViewAll={() => setSelectedFranchise(shinchanMoviesFranchise)}
             />
 
             {/* Rail 2: Pokémon Indigo League (Season 1 Kanto Arc) */}
@@ -405,7 +418,7 @@ export default function App() {
                 All Theatrical Movies
               </h1>
               <p className="text-sm text-slate-400 mt-1">
-                Complete collection of Doraemon 1080p theatrical films and Chhota Bheem blockbusters.
+                Complete collection of Doraemon 1080p theatrical films, Shin-chan blockbuster movies, and Chhota Bheem sagas.
               </p>
             </div>
 
@@ -417,6 +430,17 @@ export default function App() {
               icon={<Film className="w-4 h-4" />}
               episodes={curatedRails.doraemonMovies}
               franchise={doraemonMoviesFranchise}
+              onPlayEpisode={handlePlayEpisode}
+            />
+
+            {/* Shin-chan Movies Rail */}
+            <EpisodeRail
+              title="Shin-chan: Theatrical Blockbusters & Specials"
+              badgeText={`${curatedRails.shinchanMovies.length} FILMS • HINDI DUB`}
+              badgeColor="#FFD700"
+              icon={<Film className="w-4 h-4 text-[#FFD700]" />}
+              episodes={curatedRails.shinchanMovies}
+              franchise={shinchanMoviesFranchise}
               onPlayEpisode={handlePlayEpisode}
             />
 

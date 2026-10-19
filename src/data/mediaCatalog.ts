@@ -31,7 +31,11 @@ export function getPlayableAssetForTitle(
     } else if (lower.includes('doraemon')) {
       franchise = CatalogService.getFranchiseById('doraemon');
     } else if (lower.includes('shinchan') || lower.includes('shin-chan') || lower.includes('crayon')) {
-      franchise = CatalogService.getFranchiseById('shinchan');
+      if (lower.includes('movie') || mediaType === 'movie') {
+        franchise = CatalogService.getFranchiseById('shinchan_movies') || CatalogService.getFranchiseById('shinchan');
+      } else {
+        franchise = CatalogService.getFranchiseById('shinchan');
+      }
     } else if (lower.includes('oggy')) {
       franchise = CatalogService.getFranchiseById('oggy');
     } else if (lower.includes('bheem')) {

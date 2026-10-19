@@ -23,8 +23,17 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
   isInWatchlist,
   onToggleWatchlist
 }) => {
-  const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(1);
+  const [selectedSeasonNumber, setSelectedSeasonNumber] = useState(
+    franchise?.seasons[0]?.seasonNumber ?? 1
+  );
   const [episodeSearch, setEpisodeSearch] = useState('');
+
+  useEffect(() => {
+    if (franchise?.seasons && franchise.seasons.length > 0) {
+      setSelectedSeasonNumber(franchise.seasons[0].seasonNumber);
+      setEpisodeSearch('');
+    }
+  }, [franchise?.id]);
 
   // Selected season
   const currentSeason = useMemo(() => {

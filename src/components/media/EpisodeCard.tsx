@@ -17,7 +17,8 @@ export const EpisodeCard: React.FC<EpisodeCardProps> = ({
   const isMovie = Boolean(
     episode.isMovie || 
     franchise.mediaType === 'movie' || 
-    franchise.id === 'doraemon_movies'
+    franchise.id === 'doraemon_movies' ||
+    franchise.id === 'shinchan_movies'
   );
 
   const backdropUrl = getTmdbImageUrl(episode.backdropUrl || episode.backdropPath || episode.backdrop || franchise.backdropPath, 'w780');

@@ -279,7 +279,8 @@ export class CatalogService {
     const isMovie = Boolean(
       episode.isMovie || 
       franchise.mediaType === 'movie' || 
-      franchise.id === 'doraemon_movies'
+      franchise.id === 'doraemon_movies' ||
+      franchise.id === 'shinchan_movies'
     );
 
     const epTitle = episode.cleanTitle || episode.title;
@@ -291,7 +292,7 @@ export class CatalogService {
 
     // Multi-track movies (Doraemon Movies 01-34 where Track 0 is Japanese EAC3 and Track 1 is Hindi)
     const isMultiAudioDoraemonMovie = Boolean(
-      (franchise.id === 'doraemon_movies' || isMovie) && 
+      franchise.id === 'doraemon_movies' && 
       episode.fileId && 
       !episode.title.startsWith('00.') && // 00. 2112 The Birth is single track Hindi
       !episode.title.startsWith('41.') && // 41. Little Star Wars 2021 is single track Hindi
@@ -398,6 +399,7 @@ export class CatalogService {
    */
   static getCuratedRails() {
     const doraemonMovies = this.getFranchiseById('doraemon_movies');
+    const shinchanMovies = this.getFranchiseById('shinchan_movies');
     const pokemon = this.getFranchiseById('pokemon');
     const shinchan = this.getFranchiseById('shinchan');
     const oggy = this.getFranchiseById('oggy');
@@ -406,6 +408,7 @@ export class CatalogService {
 
     return {
       doraemonMovies: doraemonMovies?.seasons[0]?.episodes || [],
+      shinchanMovies: shinchanMovies?.seasons[0]?.episodes || [],
       pokemonSeason1: pokemon?.seasons.find(s => s.seasonNumber === 1)?.episodes || [],
       pokemonSeason2: pokemon?.seasons.find(s => s.seasonNumber === 2)?.episodes || [],
       pokemonSeason3: pokemon?.seasons.find(s => s.seasonNumber === 3)?.episodes || [],

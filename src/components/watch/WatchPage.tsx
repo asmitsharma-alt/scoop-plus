@@ -40,12 +40,13 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   const isMovie = Boolean(
     asset.mediaType === 'movie' || 
     franchise?.mediaType === 'movie' || 
-    franchise?.id === 'doraemon_movies'
+    franchise?.id === 'doraemon_movies' ||
+    franchise?.id === 'shinchan_movies'
   );
 
   // Current active season in the playlist tab
   const [selectedSeasonNumber, setSelectedSeasonNumber] = useState<number>(
-    asset.seasonNumber || (franchise?.seasons[0]?.seasonNumber || 1)
+    asset.seasonNumber ?? franchise?.seasons[0]?.seasonNumber ?? 1
   );
 
   // Synchronize season when asset changes
