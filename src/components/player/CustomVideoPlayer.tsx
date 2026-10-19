@@ -1128,16 +1128,13 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
               {asset.title}
             </h3>
           )}
-          <div className="flex items-center gap-1.5 mt-1">
-            <span className="text-[10px] font-mono text-[#00F5A0] font-black uppercase tracking-wider">
-              1080p FHD
-            </span>
-            {activeAudioUrl && (
+          {activeAudioUrl && (
+            <div className="flex items-center gap-1.5 mt-1">
               <span className="text-[10px] font-mono bg-[#CCFF00] text-black px-1.5 py-0.5 rounded font-black border border-black shadow-[1px_1px_0px_#000]">
                 {selectedAudioTrack === 0 ? 'JAPANESE' : 'HINDI'}
               </span>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
 

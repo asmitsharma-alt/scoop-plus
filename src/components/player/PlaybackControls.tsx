@@ -88,7 +88,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
   return (
     <div 
       onTouchEnd={(e) => e.stopPropagation()}
-      className="absolute bottom-0 inset-x-0 z-30 bg-gradient-to-t from-black/95 via-black/85 to-transparent p-3 sm:p-4 md:p-6 transition-opacity duration-300"
+      className="absolute bottom-0 inset-x-0 z-30 bg-gradient-to-t from-black/95 via-black/85 to-transparent p-2.5 sm:p-3 md:p-6 pb-2 sm:pb-2.5 md:pb-6 transition-opacity duration-300"
     >
       {/* Transparent backdrop for outside tap dismissal of menus */}
       {isAnyMenuOpen && (
@@ -97,12 +97,13 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
           onClick={() => {
             setShowSettingsMenu(false);
             setShowSubtitlesMenu(false);
+            setShowAudioMenu(false);
           }}
         />
       )}
       
-      {/* 1. Progress Scrubber Bar */}
-      <div className="relative group/scrub flex items-center mb-2.5 md:mb-3 py-1.5 cursor-pointer">
+      {/* 1. Progress Scrubber Bar (Desktop only, positioned above desktop controls) */}
+      <div className="hidden md:flex relative group/scrub items-center mb-2.5 md:mb-3 py-1.5 cursor-pointer">
         <div className="relative w-full h-2 md:h-2 bg-slate-800 rounded-lg overflow-hidden border border-white/10">
           {/* Progress fill */}
           <div
@@ -129,13 +130,16 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
 
       {/* ─────────────────────────────────────────────────────────────
           2A. ANDROID & MOBILE TOOLBAR (< md)
-          Carefully designed for touch accessibility (44px targets),
-          dynamic orientation, and no horizontal overflow
+          Ergonomic thumb-reach layout:
+          - Row 1: Time display & quick toggles (Mute, Subtitles, Settings)
+          - Row 2: Lowered Scrubber Slider Bar
+          - Row 3: Action Buttons (Prev, Rewind 10s, Play/Pause, Forward 10s, Next, Fullscreen)
+          * PiP & Audio Language consolidated into Settings menu
       ───────────────────────────────────────────────────────────── */}
-      <div className="flex md:hidden flex-col gap-2.5 relative z-40">
+      <div className="flex md:hidden flex-col gap-1.5 relative z-40">
         
-        {/* Mobile Row 1: Time Display & Feature Toggles (Mute, Subtitles, Quality, Settings) */}
-        <div className="flex items-center justify-between gap-2">
+        {/* Mobile Row 1: Time Display & Feature Toggles (Mute, Subtitles, Settings) */}
+        <div className="flex items-center justify-between gap-2 px-0.5">
           {/* Time Display */}
           <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold text-slate-300 select-none">
             <span className="text-[#CCFF00] font-black">{formatTime(currentTime)}</span>
@@ -165,6 +169,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                 onClick={() => {
                   setShowSubtitlesMenu(!showSubtitlesMenu);
                   setShowSettingsMenu(false);
+                  setShowAudioMenu(false);
                 }}
                 className={`w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
                   currentSubtitle
@@ -178,11 +183,12 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
               </button>
             )}
 
-            {/* Playback Settings / Speed */}
+            {/* Playback Settings / Speed / Language / PiP */}
             <button
               onClick={() => {
                 setShowSettingsMenu(!showSettingsMenu);
                 setShowSubtitlesMenu(false);
+                setShowAudioMenu(false);
               }}
               className={`w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
                 showSettingsMenu
@@ -197,15 +203,41 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
           </div>
         </div>
 
-        {/* Mobile Row 2: Primary Touch Controls (Rewind, Play/Pause, Forward) & Fullscreen */}
-        <div className="flex items-center justify-between gap-2">
+        {/* Mobile Row 2: Lowered Scrubber Slider Bar */}
+        <div className="relative group/scrub flex items-center my-1 py-1 cursor-pointer">
+          <div className="relative w-full h-1.5 bg-slate-800 rounded-lg overflow-hidden border border-white/10">
+            {/* Progress fill */}
+            <div
+              className="h-full bg-[#CCFF00] rounded-lg transition-all"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+          {/* Scrubber Knob Indicator */}
+          <div
+            className="absolute top-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-[#CCFF00] border-2 border-black shadow-[1px_1px_0px_#000] pointer-events-none transition-transform opacity-95 group-hover/scrub:scale-125"
+            style={{ left: `calc(${Math.min(99, Math.max(1, progressPercent))}% - 7px)` }}
+          />
+          <input
+            type="range"
+            min="0"
+            max={duration || 100}
+            step="0.1"
+            value={currentTime}
+            onChange={(e) => onSeek(parseFloat(e.target.value))}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer touch-none"
+            aria-label="Seek Video Progress"
+          />
+        </div>
+
+        {/* Mobile Row 3: Primary Touch Controls (Lowered into thumb comfort zone) */}
+        <div className="flex items-center justify-between gap-1.5 pt-0.5">
           {/* Main Playback Cluster */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
             {/* Prev Episode (Mobile) */}
             {onPreviousEpisode && hasPreviousEpisode && (
               <button
                 onClick={onPreviousEpisode}
-                className="w-10 h-10 rounded-xl bg-[#141824] active:bg-[#CCFF00] text-slate-300 active:text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center cursor-pointer"
+                className="w-9 h-9 rounded-xl bg-[#141824] active:bg-[#CCFF00] text-slate-300 active:text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center cursor-pointer"
                 title="Previous Episode"
                 aria-label="Previous Episode"
               >
@@ -216,36 +248,36 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
             {/* 10s Rewind Button */}
             <button
               onClick={() => onSkipSeconds(-10)}
-              className="w-10 sm:w-11 h-10 rounded-xl bg-black/70 active:bg-white/20 text-slate-200 border border-white/15 flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform shrink-0"
+              className="w-10 sm:w-11 h-9 rounded-xl bg-black/70 active:bg-white/20 text-slate-200 border border-white/15 flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform shrink-0"
               title="Rewind 10 Seconds"
               aria-label="Rewind 10 Seconds"
             >
-              <RotateCcw className="w-3.5 sm:w-4 h-3.5 sm:h-4" />
+              <RotateCcw className="w-3.5 h-3.5" />
               <span className="text-[9px] font-mono font-black leading-none -mt-0.5">10s</span>
             </button>
 
             {/* Big Touch Play / Pause Button */}
             <button
               onClick={onTogglePlay}
-              className="w-11 sm:w-12 h-10 rounded-xl bg-[#CCFF00] text-black border-2 border-black shadow-[2px_2px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] flex items-center justify-center cursor-pointer active:bg-[#d8ff26] shrink-0"
+              className="w-11 sm:w-12 h-9 rounded-xl bg-[#CCFF00] text-black border-2 border-black shadow-[2px_2px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] flex items-center justify-center cursor-pointer active:bg-[#d8ff26] shrink-0"
               title={isPlaying ? 'Pause' : 'Play'}
               aria-label={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? (
-                <Pause className="w-5 h-5 fill-black" />
+                <Pause className="w-4 h-4 fill-black" />
               ) : (
-                <Play className="w-5 h-5 fill-black ml-0.5" />
+                <Play className="w-4 h-4 fill-black ml-0.5" />
               )}
             </button>
 
             {/* 10s Forward Button */}
             <button
               onClick={() => onSkipSeconds(10)}
-              className="w-10 sm:w-11 h-10 rounded-xl bg-black/70 active:bg-white/20 text-slate-200 border border-white/15 flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform shrink-0"
+              className="w-10 sm:w-11 h-9 rounded-xl bg-black/70 active:bg-white/20 text-slate-200 border border-white/15 flex flex-col items-center justify-center cursor-pointer active:scale-95 transition-transform shrink-0"
               title="Forward 10 Seconds"
               aria-label="Forward 10 Seconds"
             >
-              <RotateCw className="w-3.5 sm:w-4 h-3.5 sm:h-4" />
+              <RotateCw className="w-3.5 h-3.5" />
               <span className="text-[9px] font-mono font-black leading-none -mt-0.5">10s</span>
             </button>
 
@@ -253,7 +285,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
             {onNextEpisode && hasNextEpisode && (
               <button
                 onClick={onNextEpisode}
-                className="h-10 px-2.5 rounded-xl bg-[#CCFF00] text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center gap-1 cursor-pointer shrink-0 font-black text-xs active:translate-x-[1px] active:translate-y-[1px]"
+                className="h-9 px-2.5 rounded-xl bg-[#CCFF00] text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center gap-1 cursor-pointer shrink-0 font-black text-xs active:translate-x-[1px] active:translate-y-[1px]"
                 title="Next Episode"
                 aria-label="Next Episode"
               >
@@ -263,20 +295,11 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
             )}
           </div>
 
-          {/* Right Action: PiP & Fullscreen */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              onClick={onTogglePip}
-              className="w-9 sm:w-10 h-10 rounded-xl bg-black/60 active:bg-white/20 text-slate-300 border border-white/10 flex items-center justify-center cursor-pointer shrink-0"
-              title="Picture in Picture"
-              aria-label="Picture in Picture"
-            >
-              <PictureInPicture className="w-4 h-4" />
-            </button>
-
+          {/* Right Action: Fullscreen Only (PiP is moved inside Settings menu) */}
+          <div className="flex items-center shrink-0">
             <button
               onClick={onToggleFullscreen}
-              className="w-10 sm:w-11 h-10 rounded-xl bg-black/80 active:bg-[#CCFF00] active:text-black text-white border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center cursor-pointer shrink-0"
+              className="w-10 h-9 rounded-xl bg-black/80 active:bg-[#CCFF00] active:text-black text-white border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center cursor-pointer shrink-0"
               title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
               aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             >
@@ -325,7 +348,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
       )}
 
       {showSettingsMenu && (
-        <div className="md:hidden absolute bottom-24 right-3 max-w-[calc(100vw-24px)] w-60 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-3.5 flex flex-col gap-3 z-50 text-xs">
+        <div className="md:hidden absolute bottom-24 right-3 max-w-[calc(100vw-24px)] w-64 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-3.5 flex flex-col gap-3 z-50 text-xs animate-in zoom-in-95 duration-150">
           {/* Speed Section */}
           <div>
             <span className="text-[10px] font-mono uppercase font-black text-slate-400 block mb-2">
@@ -347,6 +370,54 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Audio Language Section (Moved inside Settings menu) */}
+          {audioTracks && audioTracks.length > 1 && (
+            <div className="pt-2 border-t border-white/10">
+              <span className="text-[10px] font-mono uppercase font-black text-slate-400 block mb-2">
+                Audio Language
+              </span>
+              <div className="flex flex-col gap-1">
+                {audioTracks.map((trk) => (
+                  <button
+                    key={trk.index}
+                    onClick={() => {
+                      onAudioTrackChange?.(trk.index);
+                      setShowSettingsMenu(false);
+                    }}
+                    className={`flex items-center justify-between px-3 py-2 rounded-xl text-left font-bold cursor-pointer transition-colors ${
+                      currentAudioTrack === trk.index
+                        ? 'bg-[#CCFF00] text-black'
+                        : 'bg-slate-800/80 text-slate-300 active:bg-slate-700'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Languages className="w-3.5 h-3.5" />
+                      <span>{trk.label}</span>
+                    </span>
+                    {currentAudioTrack === trk.index && <Check className="w-4 h-4 text-black" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Picture-in-Picture (Moved inside Settings menu) */}
+          <div className="pt-2 border-t border-white/10">
+            <button
+              onClick={() => {
+                onTogglePip();
+                setShowSettingsMenu(false);
+              }}
+              className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-800/80 active:bg-slate-700 text-slate-200 font-bold cursor-pointer transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <PictureInPicture className="w-4 h-4 text-[#CCFF00]" />
+                <span>Picture-in-Picture</span>
+              </span>
+              <span className="text-[10px] font-mono font-bold text-slate-400 uppercase">Open</span>
+            </button>
           </div>
         </div>
       )}
