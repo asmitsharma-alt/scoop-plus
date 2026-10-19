@@ -1189,11 +1189,36 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           onPlaying={() => {
             setIsBuffering(false);
           }}
-          onError={(e) => {
-            console.warn('External audio track error, falling back to embedded video audio:', e);
-            if (videoRef.current) {
-              videoRef.current.muted = isMuted;
-              videoRef.current.volume = volume;
+          onError={() => {
+            const audio = audioRef.current;
+            const video = videoRef.current;
+            const appsailUrl = (asset.fileId && asset.audioTracksUrl)
+              ? `https://scoop-audio-50046883835.development.catalystappsail.in/stream-audio?id=${asset.fileId}&track=${selectedAudioTrack || 1}`
+              : null;
+
+            // Stage 1 Fallback: If direct Edge CDN audio file failed (e.g. 403 Google Drive Quota Exceeded),
+            // seamlessly switch to live AppSail audio stream extraction
+            if (audio && appsailUrl && !audio.src.includes('catalystappsail.in')) {
+              console.warn('[Audio Engine] Direct audio stream error, seamlessly falling back to AppSail extraction stream');
+              audio.src = appsailUrl;
+              audio.muted = isMuted;
+              audio.volume = volume;
+              audio.playbackRate = playbackSpeed;
+              if (video) {
+                audio.currentTime = video.currentTime;
+              }
+              audio.load();
+              if (video && !video.paused) {
+                audio.play().catch(() => {});
+              }
+              return;
+            }
+
+            // Stage 2 Fallback: If both external streams failed, unmute native video audio so user always has sound
+            console.warn('[Audio Engine] External audio stream unavailable, falling back to embedded video audio track');
+            if (video) {
+              video.muted = isMuted;
+              video.volume = volume;
             }
           }}
         />
