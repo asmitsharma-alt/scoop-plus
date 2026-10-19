@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cinestream-proxy",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-18",
+  "account_id": "347d6c9d6fe2b9db171c5a74643245e6",
+  "observability": {
+    "enabled": true
+  }
+}

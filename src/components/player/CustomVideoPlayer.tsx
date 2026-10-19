@@ -1,0 +1,1046 @@
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import Hls from 'hls.js';
+import { 
+  ArrowLeft, RotateCcw, 
+  RotateCw, Loader2, ShieldAlert, SkipForward, SkipBack, ExternalLink, Play,
+  Maximize, Minimize
+} from 'lucide-react';
+import { PlayableAsset } from '../../types/media';
+import { PlaybackControls } from './PlaybackControls';
+import { StorageService } from '../../services/storage';
+import { Button } from '../ui/Button';
+import { Badge } from '../ui/Badge';
+
+export interface CustomVideoPlayerProps {
+  asset: PlayableAsset;
+  onBack: () => void;
+  onNextEpisode?: () => void;
+  hasNextEpisode?: boolean;
+  onPreviousEpisode?: () => void;
+  hasPreviousEpisode?: boolean;
+  embedded?: boolean;
+  autoPlayNext?: boolean;
+}
+
+export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
+  asset,
+  onBack,
+  onNextEpisode,
+  hasNextEpisode = false,
+  onPreviousEpisode,
+  hasPreviousEpisode = false,
+  embedded = false,
+  autoPlayNext = true
+}) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  const controlsTimerRef = useRef<number | null>(null);
+  const progressSaveTimerRef = useRef<number | null>(null);
+  const clickTimeoutRef = useRef<number | null>(null);
+  const seekFeedbackTimerRef = useRef<number | null>(null);
+  const qualityFeedbackTimerRef = useRef<number | null>(null);
+  const lastTouchTimeRef = useRef<number>(0);
+
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [isMuted, setIsMuted] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showControls, setShowControls] = useState(true);
+  const [isBuffering, setIsBuffering] = useState(true);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  // Video Resolutions & Quality Tiers
+  const [qualities, setQualities] = useState<string[]>(['Auto', '1080p (FHD)', '720p (HD)', '480p (SD)', '360p']);
+  const [currentQuality, setCurrentQuality] = useState('1080p (FHD)');
+  const [qualityFeedback, setQualityFeedback] = useState<string | null>(null);
+
+  // Subtitles
+  const [currentSubtitle, setCurrentSubtitle] = useState<string | null>(null);
+
+  // Animated seek feedback for arrow keys and double-tap (±10s)
+  const [seekFeedback, setSeekFeedback] = useState<{
+    direction: 'rewind' | 'forward';
+    seconds: number;
+    key: number;
+  } | null>(null);
+
+  // Dynamic native video aspect ratio (adapts between 4:3, 16:9, and cinematic 21:9)
+  const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+
+  // Fallback to Google Drive embedded stream when direct raw download hits quota
+  const [useDrivePreview, setUseDrivePreview] = useState<boolean>(false);
+  const [sourceIndex, setSourceIndex] = useState<number>(0);
+
+  // Reset drive preview on asset change
+  useEffect(() => {
+    setUseDrivePreview(false);
+    setSourceIndex(0);
+    setPlaybackError(null);
+  }, [asset.id]);
+
+  // Pick active source with fallback support
+  const activeSource = asset.sources && asset.sources.length > 0 
+    ? (asset.sources[sourceIndex] || asset.sources[0]) 
+    : null;
+
+  // 1. Initialize Player & Stream
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !activeSource || !asset.hasFullStream) return;
+
+    setPlaybackError(null);
+    setIsBuffering(true);
+
+    // Clean up previous instance
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+
+    const streamUrl = activeSource.url;
+    const isHlsStream = activeSource.type === 'hls' || streamUrl.endsWith('.m3u8');
+
+    // Restore saved progress if any
+    const savedProgress = StorageService.getProgress(
+      asset.tmdbId,
+      asset.mediaType,
+      asset.seasonNumber,
+      asset.episodeNumber
+    );
+
+    const onLoadedMetadata = () => {
+      setDuration(video.duration || 0);
+      setIsBuffering(false);
+      if (video.videoWidth && video.videoHeight) {
+        setAspectRatio(video.videoWidth / video.videoHeight);
+        const h = video.videoHeight;
+        if (!isHlsStream) {
+          if (h >= 1000) {
+            setQualities(['Auto (1080p)', '1080p FHD', '720p HD', '480p SD', '360p']);
+            setCurrentQuality('1080p FHD');
+          } else if (h >= 700) {
+            setQualities(['Auto (720p)', '720p HD', '480p SD', '360p']);
+            setCurrentQuality('720p HD');
+          } else {
+            setQualities(['Auto', '480p SD', '360p']);
+            setCurrentQuality('480p SD');
+          }
+        }
+      }
+      if (savedProgress && savedProgress.currentTime > 5 && savedProgress.currentTime < (video.duration - 15)) {
+        video.currentTime = savedProgress.currentTime;
+      }
+    };
+
+    const onCanPlay = () => {
+      setIsBuffering(false);
+      if (video.videoWidth && video.videoHeight) {
+        setAspectRatio(video.videoWidth / video.videoHeight);
+      }
+    };
+
+    const onError = () => {
+      setIsBuffering(false);
+      console.warn('Video element encountered error loading stream:', video.error);
+
+      // If another fallback source exists in asset.sources, attempt it first
+      if (asset.sources && sourceIndex < (asset.sources.length - 1)) {
+        console.info(`Active source ${sourceIndex} failed. Trying fallback source ${sourceIndex + 1}...`);
+        setSourceIndex(prev => prev + 1);
+        return;
+      }
+
+      // If all direct sources failed but we have a Google Drive fileId, automatically switch to Drive Preview Player!
+      if (asset.fileId) {
+        console.info('Direct video stream unavailable. Switching to Google Drive Preview Player...');
+        setUseDrivePreview(true);
+        return;
+      }
+
+      setPlaybackError('The video source could not be played directly in this browser session. Click below to retry or open the stream.');
+    };
+
+    video.addEventListener('loadedmetadata', onLoadedMetadata);
+    video.addEventListener('canplay', onCanPlay);
+    video.addEventListener('loadeddata', onCanPlay);
+    video.addEventListener('error', onError);
+
+    if (isHlsStream) {
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: true,
+          backBufferLength: 90
+        });
+        hlsRef.current = hls;
+
+        hls.loadSource(streamUrl);
+        hls.attachMedia(video);
+
+        hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+          setIsBuffering(false);
+          const levels = ['Auto', ...data.levels.map(l => `${l.height}p`)];
+          setQualities(levels);
+          video.play().then(() => {
+            setIsPlaying(true);
+            setIsBuffering(false);
+          }).catch(() => {
+            setIsPlaying(false);
+            setIsBuffering(false);
+          });
+        });
+
+        hls.on(Hls.Events.ERROR, (_, data) => {
+          if (data.fatal) {
+            switch (data.type) {
+              case Hls.ErrorTypes.NETWORK_ERROR:
+                console.warn('HLS Network error, attempting recovery...');
+                hls.startLoad();
+                break;
+              case Hls.ErrorTypes.MEDIA_ERROR:
+                console.warn('HLS Media error, attempting recovery...');
+                hls.recoverMediaError();
+                break;
+              default:
+                setPlaybackError('Fatal streaming error encountered while playing this stream.');
+                hls.destroy();
+                break;
+            }
+          }
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        // Native Safari HLS
+        video.src = streamUrl;
+        video.play().then(() => {
+          setIsPlaying(true);
+          setIsBuffering(false);
+        }).catch(() => {
+          setIsPlaying(false);
+          setIsBuffering(false);
+        });
+      }
+    } else {
+      // Direct MP4
+      video.src = streamUrl;
+      video.play().then(() => {
+        setIsPlaying(true);
+        setIsBuffering(false);
+      }).catch((err) => {
+        console.log('Autoplay was deferred by browser (user gesture required):', err?.message);
+        setIsPlaying(false);
+        setIsBuffering(false);
+      });
+    }
+
+    return () => {
+      video.removeEventListener('loadedmetadata', onLoadedMetadata);
+      video.removeEventListener('canplay', onCanPlay);
+      video.removeEventListener('loadeddata', onCanPlay);
+      video.removeEventListener('error', onError);
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
+    };
+  }, [activeSource?.url, asset.id, sourceIndex]);
+
+  // 2. Periodic Progress Saving (Continue Watching)
+  useEffect(() => {
+    if (!asset.hasFullStream) return;
+
+    progressSaveTimerRef.current = window.setInterval(() => {
+      const video = videoRef.current;
+      if (video && video.duration > 0 && !video.paused) {
+        StorageService.saveProgress({
+          id: asset.id,
+          tmdbId: asset.tmdbId,
+          mediaType: asset.mediaType,
+          title: asset.title,
+          posterPath: asset.posterPath || null,
+          backdropPath: asset.backdropPath || null,
+          currentTime: video.currentTime,
+          duration: video.duration,
+          progressPercent: (video.currentTime / video.duration) * 100,
+          seasonNumber: asset.seasonNumber,
+          episodeNumber: asset.episodeNumber
+        });
+      }
+    }, 5000);
+
+    return () => {
+      if (progressSaveTimerRef.current) {
+        clearInterval(progressSaveTimerRef.current);
+      }
+    };
+  }, [asset]);
+
+  // 3. User Inactivity Controls Auto-Hide (3.5s inactivity timer)
+  const resetControlsTimeout = useCallback(() => {
+    if (controlsTimerRef.current) {
+      clearTimeout(controlsTimerRef.current);
+    }
+    setShowControls(true);
+    controlsTimerRef.current = window.setTimeout(() => {
+      if (isPlaying && !isMenuOpen) {
+        setShowControls(false);
+      }
+    }, 3500);
+  }, [isPlaying, isMenuOpen]);
+
+  // Keep controls visible whenever a menu is open
+  useEffect(() => {
+    if (isMenuOpen) {
+      if (controlsTimerRef.current) {
+        clearTimeout(controlsTimerRef.current);
+      }
+      setShowControls(true);
+    } else {
+      resetControlsTimeout();
+    }
+  }, [isMenuOpen, resetControlsTimeout]);
+
+  const handleActivity = () => {
+    resetControlsTimeout();
+  };
+
+  // Playback Control Handlers
+  const togglePlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (video.paused) {
+      video.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false));
+    } else {
+      video.pause();
+      setIsPlaying(false);
+    }
+    resetControlsTimeout();
+  };
+
+  const handleSeek = (newTime: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.currentTime = newTime;
+    setCurrentTime(newTime);
+    resetControlsTimeout();
+  };
+
+  const skipSeconds = (seconds: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const target = Math.max(0, Math.min(video.duration || 0, video.currentTime + seconds));
+    video.currentTime = target;
+    setCurrentTime(target);
+    resetControlsTimeout();
+  };
+
+  // Seek with on-screen animated ±10s feedback (for Arrow Keys, double-tap, and skip buttons)
+  const triggerSeekWithFeedback = (seconds: number) => {
+    skipSeconds(seconds);
+    const direction = seconds < 0 ? 'rewind' : 'forward';
+    setSeekFeedback({
+      direction,
+      seconds: Math.abs(seconds),
+      key: Date.now()
+    });
+    if (seekFeedbackTimerRef.current) {
+      clearTimeout(seekFeedbackTimerRef.current);
+    }
+    seekFeedbackTimerRef.current = window.setTimeout(() => {
+      setSeekFeedback(null);
+    }, 700);
+  };
+
+  // Single-Click (Play/Pause on desktop) vs Double-Click (Toggle Fullscreen) separation
+  const handleVideoClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+
+    // Ignore synthetic mouse click following a recent touch event
+    if (Date.now() - lastTouchTimeRef.current < 600) {
+      return;
+    }
+
+    // On mobile devices (< 768px), tapping on the player reveals/toggles controls and DOES NOT PAUSE the video.
+    // Video should only pause when the user explicitly clicks the Pause button.
+    const isMobileViewport = window.innerWidth < 768;
+    if (isMobileViewport) {
+      setShowControls(prev => !prev);
+      resetControlsTimeout();
+      return;
+    }
+
+    if (clickTimeoutRef.current) {
+      clearTimeout(clickTimeoutRef.current);
+      clickTimeoutRef.current = null;
+      return;
+    }
+
+    clickTimeoutRef.current = window.setTimeout(() => {
+      togglePlay();
+      clickTimeoutRef.current = null;
+    }, 250);
+  };
+
+  const handleVideoDoubleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (clickTimeoutRef.current) {
+      clearTimeout(clickTimeoutRef.current);
+      clickTimeoutRef.current = null;
+    }
+    toggleFullscreen();
+  };
+
+  const handleVolumeChange = (vol: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.volume = vol;
+    setVolume(vol);
+    setIsMuted(vol === 0);
+  };
+
+  const toggleMute = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (isMuted) {
+      video.muted = false;
+      setIsMuted(false);
+      if (volume === 0) {
+        video.volume = 0.5;
+        setVolume(0.5);
+      }
+    } else {
+      video.muted = true;
+      setIsMuted(true);
+    }
+  };
+
+  const handleSpeedChange = (speed: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.playbackRate = speed;
+    setPlaybackSpeed(speed);
+  };
+
+  const videoQualityStyle = useMemo(() => {
+    if (currentQuality.includes('1080') || currentQuality.startsWith('Auto')) {
+      return { imageRendering: 'auto' as const, filter: 'none' };
+    } else if (currentQuality.includes('720')) {
+      return { imageRendering: 'auto' as const, filter: 'contrast(101%) brightness(100%)' };
+    } else if (currentQuality.includes('480')) {
+      return { imageRendering: 'pixelated' as const, filter: 'contrast(98%)' };
+    } else if (currentQuality.includes('360')) {
+      return { imageRendering: 'pixelated' as const, filter: 'contrast(95%) blur(0.3px)' };
+    }
+    return { imageRendering: 'auto' as const };
+  }, [currentQuality]);
+
+  const handleQualityChange = (quality: string) => {
+    setCurrentQuality(quality);
+    setQualityFeedback(quality);
+    if (qualityFeedbackTimerRef.current) {
+      clearTimeout(qualityFeedbackTimerRef.current);
+    }
+    qualityFeedbackTimerRef.current = window.setTimeout(() => {
+      setQualityFeedback(null);
+    }, 1400);
+
+    if (hlsRef.current) {
+      if (quality === 'Auto' || quality.startsWith('Auto')) {
+        hlsRef.current.currentLevel = -1;
+      } else {
+        const height = parseInt(quality.replace(/[^0-9]/g, ''), 10);
+        const idx = hlsRef.current.levels.findIndex(l => l.height === height);
+        if (idx >= 0) {
+          hlsRef.current.currentLevel = idx;
+        }
+      }
+    }
+  };
+
+  const toggleFullscreen = () => {
+    if (!containerRef.current) return;
+    if (!document.fullscreenElement) {
+      containerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {
+        setIsFullscreen(true);
+      });
+    } else {
+      document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {
+        setIsFullscreen(false);
+      });
+    }
+  };
+
+  const togglePip = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (document.pictureInPictureElement) {
+      document.exitPictureInPicture().catch(() => {});
+    } else if (document.pictureInPictureEnabled) {
+      video.requestPictureInPicture().catch(() => {});
+    }
+  };
+
+  // 4. Touch Gestures (Double-tap left/right to skip 10s with visual ripple)
+  const lastTapRef = useRef<{ time: number; x: number }>({ time: 0, x: 0 });
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    lastTouchTimeRef.current = Date.now();
+    const now = Date.now();
+    const touch = e.changedTouches[0];
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const relativeX = (touch.clientX - rect.left) / rect.width;
+    const timeSinceLast = now - lastTapRef.current.time;
+
+    if (timeSinceLast < 300) {
+      // Double Tap detected
+      if (relativeX < 0.35) {
+        triggerSeekWithFeedback(-10);
+      } else if (relativeX > 0.65) {
+        triggerSeekWithFeedback(10);
+      }
+    } else {
+      setShowControls(prev => !prev);
+      resetControlsTimeout();
+    }
+
+    lastTapRef.current = { time: now, x: touch.clientX };
+  };
+
+  // 5. Global Keyboard Shortcuts (Arrow keys, space, F, M, etc.)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+      switch (e.key.toLowerCase()) {
+        case ' ':
+        case 'k':
+          e.preventDefault();
+          togglePlay();
+          break;
+        case 'arrowleft':
+        case 'j':
+          e.preventDefault();
+          triggerSeekWithFeedback(-10);
+          break;
+        case 'arrowright':
+        case 'l':
+          e.preventDefault();
+          triggerSeekWithFeedback(10);
+          break;
+        case 'arrowup':
+          e.preventDefault();
+          handleVolumeChange(Math.min(1, volume + 0.1));
+          break;
+        case 'arrowdown':
+          e.preventDefault();
+          handleVolumeChange(Math.max(0, volume - 0.1));
+          break;
+        case 'f':
+          e.preventDefault();
+          toggleFullscreen();
+          break;
+        case 'm':
+          e.preventDefault();
+          toggleMute();
+          break;
+        case 'n':
+          if (hasNextEpisode && onNextEpisode) {
+            e.preventDefault();
+            onNextEpisode();
+          }
+          break;
+        case 'p':
+          if (hasPreviousEpisode && onPreviousEpisode) {
+            e.preventDefault();
+            onPreviousEpisode();
+          }
+          break;
+        case 'escape':
+          if (isFullscreen) {
+            if (document.fullscreenElement) {
+              document.exitFullscreen().catch(() => {});
+            }
+            setIsFullscreen(false);
+          } else {
+            onBack();
+          }
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPlaying, volume, isMuted, isFullscreen, onBack, hasNextEpisode, onNextEpisode, hasPreviousEpisode, onPreviousEpisode]);
+
+  // Fullscreen event listener
+  useEffect(() => {
+    const handleFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', handleFsChange);
+    return () => document.removeEventListener('fullscreenchange', handleFsChange);
+  }, []);
+
+  // ─── CASE A: STREAM NOT AVAILABLE FALLBACK ─────────────────────────────
+  if (!asset.hasFullStream) {
+    return (
+      <div className="fixed inset-0 z-50 bg-[#0a0c14] flex flex-col justify-between overflow-y-auto">
+        <div className="p-4 sm:p-6 flex items-center justify-between border-b-2 border-black bg-black/60">
+          <button
+            onClick={onBack}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#141824] hover:bg-[#CCFF00] hover:text-black text-white border-2 border-black shadow-[2px_2px_0px_#000] font-bold text-xs transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Catalog</span>
+          </button>
+
+          <Badge variant="coral" size="sm">
+            STREAM NOT CONFIGURED
+          </Badge>
+        </div>
+
+        <div className="flex-1 flex flex-col items-center justify-center p-6 max-w-4xl mx-auto w-full text-center">
+          <div className="w-16 h-16 rounded-2xl bg-[#1a202e] border-2 border-black shadow-[4px_4px_0px_#FF5353] flex items-center justify-center text-[#FF5353] mb-4">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+
+          <h2 className="text-2xl sm:text-3xl font-black text-white font-display mb-2">
+            {asset.title}
+          </h2>
+
+          <p className="text-sm text-slate-300 max-w-lg mb-6 leading-relaxed">
+            {asset.licenseNotice}
+          </p>
+
+          <Button variant="lime" size="md" onClick={onBack}>
+            Explore Verified Catalog
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  // ─── CASE B: GOOGLE DRIVE EMBEDDED STREAM (QUOTA/FALLBACK) ─────────
+  if (useDrivePreview && asset.fileId) {
+    return (
+      <div
+        ref={containerRef}
+        style={
+          embedded && !isFullscreen
+            ? {
+                aspectRatio: '16/9',
+                maxHeight: '74vh'
+              }
+            : undefined
+        }
+        className={`relative w-full overflow-hidden select-none transition-all duration-300 ${
+          isFullscreen
+            ? 'fixed inset-0 z-50 bg-black flex items-center justify-center'
+            : embedded
+            ? 'bg-black rounded-2xl sm:rounded-3xl border-3 border-black shadow-[6px_6px_0px_#000] flex items-center justify-center mx-auto'
+            : 'fixed inset-0 z-50 bg-black flex items-center justify-center'
+        }`}
+      >
+        <iframe
+          src={`https://drive.google.com/file/d/${asset.fileId}/preview`}
+          className="w-full h-full border-0"
+          allow="autoplay; fullscreen"
+          allowFullScreen
+          title={asset.title}
+        />
+
+        {/* Floating Top Control Bar */}
+        <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none z-30">
+          <div className="flex items-center gap-2 pointer-events-auto">
+            {embedded && (
+              <button
+                onClick={onBack}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/80 hover:bg-[#CCFF00] hover:text-black text-white border-2 border-black shadow-[2px_2px_0px_#000] text-xs font-bold transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Catalog</span>
+              </button>
+            )}
+            <span className="px-2.5 py-1 rounded-xl bg-[#CCFF00] text-black font-black text-[11px] border-2 border-black shadow-[2px_2px_0px_#000]">
+              Google Drive Stream
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <button
+              onClick={() => setUseDrivePreview(false)}
+              className="px-2.5 py-1 rounded-xl bg-[#141824] hover:bg-[#CCFF00] hover:text-black text-white border-2 border-black shadow-[2px_2px_0px_#000] text-[11px] font-bold transition-colors cursor-pointer"
+            >
+              Retry Stream
+            </button>
+            <button
+              onClick={toggleFullscreen}
+              className="p-1.5 rounded-xl bg-black/80 hover:bg-[#CCFF00] hover:text-black text-white border-2 border-black shadow-[2px_2px_0px_#000] transition-colors cursor-pointer"
+              title="Toggle Fullscreen"
+            >
+              {isFullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ─── CASE C: VERIFIED DIRECT PLAYBACK ─────────────────────────────
+  return (
+    <div
+      ref={containerRef}
+      onMouseMove={handleActivity}
+      onMouseEnter={handleActivity}
+      onTouchEnd={handleTouchEnd}
+      style={
+        embedded && !isFullscreen
+          ? {
+              aspectRatio: aspectRatio ? `${aspectRatio}` : '16/9',
+              maxHeight: '74vh'
+            }
+          : undefined
+      }
+      className={`relative w-full overflow-hidden select-none transition-all duration-300 ${
+        isFullscreen
+          ? 'fixed inset-0 z-50 bg-black flex items-center justify-center'
+          : embedded
+          ? 'bg-black rounded-2xl sm:rounded-3xl border-3 border-black shadow-[6px_6px_0px_#000] flex items-center justify-center mx-auto'
+          : 'fixed inset-0 z-50 bg-black flex items-center justify-center'
+      } ${!showControls && isPlaying ? 'cursor-none' : ''}`}
+    >
+      {/* Native HTML5 Video Element */}
+      <video
+        ref={videoRef}
+        playsInline
+        preload="auto"
+        style={videoQualityStyle}
+        className="w-full h-full object-contain cursor-pointer transition-all duration-150"
+        onTimeUpdate={() => {
+          if (videoRef.current) {
+            setCurrentTime(videoRef.current.currentTime);
+          }
+        }}
+        onCanPlay={() => setIsBuffering(false)}
+        onLoadedData={() => setIsBuffering(false)}
+        onWaiting={() => setIsBuffering(true)}
+        onPlaying={() => {
+          setIsBuffering(false);
+          setIsPlaying(true);
+        }}
+        onPause={() => setIsPlaying(false)}
+        onEnded={() => {
+          setIsPlaying(false);
+          if (autoPlayNext && hasNextEpisode && onNextEpisode) {
+            onNextEpisode();
+          }
+        }}
+        onClick={handleVideoClick}
+        onDoubleClick={handleVideoDoubleClick}
+      >
+        {asset.tracks?.map((tr) => (
+          <track
+            key={tr.src}
+            kind={tr.kind}
+            label={tr.label}
+            srcLang={tr.srclang}
+            src={tr.src}
+            default={tr.default}
+          />
+        ))}
+      </video>
+
+      {/* Buffering Spinner */}
+      {isBuffering && !playbackError && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/40 pointer-events-none z-20">
+          <div className="p-4 rounded-2xl bg-black/80 border-2 border-black shadow-[4px_4px_0px_#CCFF00] flex items-center gap-3 text-white">
+            <Loader2 className="w-6 h-6 text-[#CCFF00] animate-spin" />
+            <span className="font-mono text-xs font-bold uppercase">Loading Stream...</span>
+          </div>
+        </div>
+      )}
+
+      {/* Big Center Play Button Overlay when paused */}
+      {!isPlaying && !isBuffering && !playbackError && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            togglePlay();
+          }}
+          className="absolute inset-0 flex items-center justify-center bg-black/25 z-20 group cursor-pointer"
+          aria-label="Play Video"
+        >
+          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-[#CCFF00] border-4 border-black shadow-[6px_6px_0px_#000] flex items-center justify-center text-black group-hover:scale-110 group-active:scale-95 transition-all">
+            <Play className="w-10 h-10 sm:w-12 sm:h-12 fill-black translate-x-1" />
+          </div>
+        </button>
+      )}
+
+      {/* Animated ±10s Seek Feedback Indicator (Left / Right) */}
+      {seekFeedback && (
+        <div
+          key={seekFeedback.key}
+          className={`absolute top-1/2 -translate-y-1/2 z-30 pointer-events-none ${
+            seekFeedback.direction === 'rewind' ? 'left-6 sm:left-14' : 'right-6 sm:right-14'
+          }`}
+        >
+          <div className="flex flex-col items-center justify-center p-4 sm:p-5 rounded-3xl bg-black/90 border-3 border-black shadow-[5px_5px_0px_#CCFF00] animate-in zoom-in-75 duration-200">
+            <div className="relative flex items-center justify-center">
+              <span className="absolute w-12 h-12 rounded-full bg-[#CCFF00]/30 animate-ping" />
+              {seekFeedback.direction === 'rewind' ? (
+                <RotateCcw className="w-8 h-8 sm:w-10 sm:h-10 text-[#CCFF00] -rotate-12 transition-transform" />
+              ) : (
+                <RotateCw className="w-8 h-8 sm:w-10 sm:h-10 text-[#CCFF00] rotate-12 transition-transform" />
+              )}
+            </div>
+            <span className="mt-2 font-mono text-xs sm:text-sm font-black text-[#CCFF00] tracking-wider">
+              {seekFeedback.direction === 'rewind' ? '-10 SEC' : '+10 SEC'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* On-screen Resolution Change Indicator */}
+      {qualityFeedback && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none animate-in fade-in zoom-in-90 duration-150">
+          <div className="flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-black/95 border-2 border-black shadow-[4px_4px_0px_#CCFF00]">
+            <span className="font-mono text-xs font-black text-white">
+              Resolution: <span className="text-[#CCFF00] font-black">{qualityFeedback}</span>
+            </span>
+            <span className="text-[9px] font-mono font-bold bg-[#CCFF00] text-black px-1.5 py-0.5 rounded border border-black uppercase">
+              INSTANT
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Recoverable Error Display */}
+      {playbackError && (
+        <div className="absolute inset-0 flex items-center justify-center bg-black/85 z-40 p-4">
+          <div className="max-w-md w-full p-6 sm:p-8 rounded-3xl bg-[#141824] border-2 border-black shadow-[6px_6px_0px_#FF5353] text-center">
+            <div className="w-14 h-14 rounded-2xl bg-[#1a202e] border-2 border-black shadow-[3px_3px_0px_#FF5353] flex items-center justify-center text-[#FF5353] mx-auto mb-3">
+              <ShieldAlert className="w-8 h-8" />
+            </div>
+
+            {playbackError === 'QUOTA_EXCEEDED' ? (
+              <>
+                <h3 className="text-lg sm:text-xl font-black text-white mb-2 font-display">
+                  Google Drive Bandwidth Quota Saturated
+                </h3>
+                <p className="text-xs text-slate-300 mb-5 leading-relaxed">
+                  Google Drive's daily unauthenticated download limit for this movie is currently exhausted due to high traffic. It automatically resets every 24 hours. You can stream or watch it directly on Google Drive using your Google account.
+                </p>
+
+                <div className="flex flex-col gap-2.5">
+                  {asset.fileId && (
+                    <button
+                      onClick={() => {
+                        setPlaybackError(null);
+                        setUseDrivePreview(true);
+                      }}
+                      className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#CCFF00] text-black font-black text-xs border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#d8ff26] cursor-pointer"
+                    >
+                      <Play className="w-4 h-4 fill-black" />
+                      <span>Stream Movie via Google Drive Player</span>
+                    </button>
+                  )}
+                  {asset.fileId && (
+                    <a
+                      href={`https://drive.google.com/file/d/${asset.fileId}/view`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#141824] hover:bg-[#1a202e] text-white font-extrabold text-xs border-2 border-black shadow-[2px_2px_0px_#000]"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Open File in Google Drive</span>
+                    </a>
+                  )}
+                  <Button variant="dark" size="sm" onClick={onBack}>
+                    Return to Catalog
+                  </Button>
+                </div>
+              </>
+            ) : playbackError === 'ACCESS_RESTRICTED' ? (
+              <>
+                <h3 className="text-lg sm:text-xl font-black text-white mb-2 font-display">
+                  Google Drive Access Restricted
+                </h3>
+                <p className="text-xs text-slate-300 mb-5 leading-relaxed">
+                  This file's folder in Google Drive is currently set to <span className="text-[#FF5353] font-bold">Restricted</span>. To stream it directly inside this player without login blocks, set its folder sharing in Google Drive to <span className="text-[#CCFF00] font-bold">"Anyone with the link can view"</span>.
+                </p>
+
+                <div className="flex flex-col gap-2.5">
+                  {asset.fileId && (
+                    <a
+                      href={`https://drive.google.com/file/d/${asset.fileId}/view`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#CCFF00] text-black font-black text-xs border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#d8ff26]"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Open File in Google Drive to Share</span>
+                    </a>
+                  )}
+                  <Button variant="dark" size="sm" onClick={onBack}>
+                    Exit & Watch Doraemon (1,266 Public Episodes)
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h3 className="text-lg font-black text-white mb-2 font-display">Playback Notice</h3>
+                <p className="text-xs text-slate-300 mb-5 leading-relaxed">{playbackError}</p>
+                
+                <div className="flex flex-col gap-2.5">
+                  {asset.fileId && (
+                    <button
+                      onClick={() => {
+                        setPlaybackError(null);
+                        setUseDrivePreview(true);
+                      }}
+                      className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#CCFF00] text-black font-black text-xs border-2 border-black shadow-[2px_2px_0px_#000] hover:bg-[#d8ff26] cursor-pointer"
+                    >
+                      <Play className="w-4 h-4 fill-black" />
+                      <span>Stream Movie via Google Drive Player</span>
+                    </button>
+                  )}
+                  {activeSource?.url && (
+                    <a
+                      href={activeSource.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#141824] hover:bg-[#1a202e] text-white font-extrabold text-xs border-2 border-black shadow-[2px_2px_0px_#000]"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Open Direct Video in New Tab</span>
+                    </a>
+                  )}
+                  <div className="flex justify-center gap-2">
+                    <Button variant="lavender" size="sm" onClick={() => {
+                      setPlaybackError(null);
+                      if (videoRef.current && activeSource) {
+                        videoRef.current.src = activeSource.url;
+                        videoRef.current.play().catch(() => {});
+                      }
+                    }}>
+                      Retry Stream
+                    </Button>
+                    <Button variant="dark" size="sm" onClick={onBack}>
+                      Exit Player
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Top HUD: Back Button, Title Info & Episode Switcher */}
+      <div 
+        onTouchEnd={(e) => e.stopPropagation()}
+        className={`absolute top-0 inset-x-0 z-30 p-3 sm:p-6 bg-gradient-to-b from-black/90 to-transparent flex items-center justify-between transition-opacity duration-300 ${
+          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <button
+          onClick={isFullscreen ? toggleFullscreen : onBack}
+          className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-black/80 text-white hover:bg-[#CCFF00] hover:text-black border-2 border-black shadow-[2px_2px_0px_#000] font-bold text-xs transition-colors cursor-pointer shrink-0"
+          title={isFullscreen ? 'Exit Fullscreen' : 'Back'}
+          aria-label={isFullscreen ? 'Exit Fullscreen' : 'Back'}
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span className="hidden sm:inline">{isFullscreen ? 'Exit Fullscreen' : 'Back'}</span>
+        </button>
+
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          {/* Previous Episode Button */}
+          {hasPreviousEpisode && onPreviousEpisode && (
+            <button
+              onClick={onPreviousEpisode}
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/80 hover:bg-[#1a202e] text-slate-300 hover:text-white border-2 border-black shadow-[2px_2px_0px_#000] text-xs font-bold cursor-pointer shrink-0"
+              title="Previous Episode (P)"
+            >
+              <SkipBack className="w-3.5 h-3.5" />
+              <span>Prev Ep</span>
+            </button>
+          )}
+
+          {/* Episode Info */}
+          <div className="flex flex-col items-end min-w-0">
+            <h3 className="text-xs sm:text-sm font-black text-white font-display drop-shadow truncate max-w-[140px] sm:max-w-md">
+              {asset.title}
+            </h3>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              {asset.seasonNumber !== undefined && asset.episodeNumber !== undefined ? (
+                <span className="text-[10px] font-mono text-[#CCFF00] font-bold">
+                  S{asset.seasonNumber} : E{asset.episodeNumber}
+                </span>
+              ) : (
+                <span className="text-[10px] font-mono text-[#00F5A0] font-bold">1080p FHD</span>
+              )}
+            </div>
+          </div>
+
+          {/* Next Episode Button */}
+          {hasNextEpisode && onNextEpisode && (
+            <button
+              onClick={onNextEpisode}
+              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#CCFF00] hover:bg-[#d8ff26] active:translate-x-[1px] active:translate-y-[1px] text-black border-2 border-black shadow-[2px_2px_0px_#000] sm:shadow-[2.5px_2.5px_0px_#000] text-xs font-black transition-all cursor-pointer select-none shrink-0"
+              title="Next Episode (N)"
+            >
+              <span className="hidden sm:inline">Next Episode</span>
+              <span className="sm:hidden font-extrabold text-[11px]">Next</span>
+              <SkipForward className="w-3.5 h-3.5 fill-black" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom Custom Playback Controls */}
+      <div 
+        onTouchEnd={(e) => e.stopPropagation()}
+        className={`transition-opacity duration-300 ${
+          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      >
+        <PlaybackControls
+          isPlaying={isPlaying}
+          onTogglePlay={togglePlay}
+          currentTime={currentTime}
+          duration={duration}
+          onSeek={handleSeek}
+          volume={volume}
+          isMuted={isMuted}
+          onVolumeChange={handleVolumeChange}
+          onToggleMute={toggleMute}
+          playbackSpeed={playbackSpeed}
+          onSpeedChange={handleSpeedChange}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={toggleFullscreen}
+          onTogglePip={togglePip}
+          onSkipSeconds={triggerSeekWithFeedback}
+          qualities={qualities}
+          currentQuality={currentQuality}
+          onQualityChange={handleQualityChange}
+          subtitles={asset.tracks?.map(t => ({ label: t.label, lang: t.srclang })) || []}
+          currentSubtitle={currentSubtitle}
+          onSubtitleChange={setCurrentSubtitle}
+          onNextEpisode={onNextEpisode}
+          hasNextEpisode={hasNextEpisode}
+          onPreviousEpisode={onPreviousEpisode}
+          hasPreviousEpisode={hasPreviousEpisode}
+          onMenuOpenChange={setIsMenuOpen}
+        />
+      </div>
+
+    </div>
+  );
+};
