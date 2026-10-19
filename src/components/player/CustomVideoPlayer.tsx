@@ -216,10 +216,27 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       setIsBuffering(false);
       console.warn('Video element encountered error loading stream:', video.error);
 
+      // If browser cannot decode this container format (e.g. MPEG-TS, MKV),
+      // all direct sources will fail with the same format mismatch.
+      // Immediately auto-activate Google Drive cloud streaming engine for instant playback!
+      if (video.error?.code === 4 && asset.fileId && !asset.fileId.startsWith('local-')) {
+        console.info('Unsupported container format detected (code 4). Instant auto-activation of Google Drive streaming engine for:', asset.title);
+        setUseDrivePreview(true);
+        return;
+      }
+
       // If another fallback source exists in asset.sources, attempt it first
       if (asset.sources && sourceIndex < (asset.sources.length - 1)) {
         console.info(`Active source ${sourceIndex} failed. Trying fallback source ${sourceIndex + 1}...`);
         setSourceIndex(prev => prev + 1);
+        return;
+      }
+
+      // If all direct HTML5 sources fail (e.g. MPEG-TS container mismatch or GDrive quota),
+      // seamlessly auto-activate the Google Drive streaming engine
+      if (asset.fileId && !asset.fileId.startsWith('local-')) {
+        console.info('Direct HTML5 playback failed. Auto-activating Google Drive streaming engine for:', asset.title);
+        setUseDrivePreview(true);
         return;
       }
 
