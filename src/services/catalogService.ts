@@ -300,10 +300,10 @@ export class CatalogService {
       !episode.title.includes('Stand By Me') // Stand by Me movies are single track Hindi
     );
 
-    const hindiAudioUrl = episode.hindiAudioFileId
-      ? `${cfProxy}/stream?id=${episode.hindiAudioFileId}`
-      : isMultiAudioDoraemonMovie
-        ? `${appsailAudioService}/stream-audio?id=${episode.fileId}&track=1`
+    const hindiAudioUrl = isMultiAudioDoraemonMovie
+      ? `${appsailAudioService}/stream-audio?id=${episode.fileId}&track=1`
+      : episode.hindiAudioFileId
+        ? `${cfProxy}/stream?id=${episode.hindiAudioFileId}`
         : undefined;
 
     const audioTracksUrl = isMultiAudioDoraemonMovie
