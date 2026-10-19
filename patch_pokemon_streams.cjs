@@ -102,5 +102,27 @@ if (s2App && s2Cat) {
   });
 }
 
+// 6. Season 5 (Master Quest)
+const s5App = pokemon.seasons.find(s => s.seasonNumber === 5);
+const s5Cat = pokeCat[4];
+if (s5App && s5Cat) {
+  const ident = s5Cat.ident;
+  console.log(`Patching Pokémon Season 5 (${s5App.episodes.length} episodes)...`);
+  s5App.episodes.forEach(ep => {
+    const epNumStr = ep.episodeNumber.toString().padStart(2, '0');
+    const matchedFile = s5Cat.files.find(f => 
+      f.name.includes(`EP${epNumStr}`) || 
+      f.name.includes(`E${epNumStr}`) || 
+      f.name.includes(`ep-${epNumStr}`)
+    );
+    if (matchedFile) {
+      ep.streamUrl = `https://archive.org/download/${ident}/${encodeURIComponent(matchedFile.name)}`;
+      ep.directStreamUrl = ep.streamUrl;
+      ep.filename = matchedFile.name;
+      ep.sizeMb = Math.round((parseInt(matchedFile.size, 10) / (1024 * 1024)) * 10) / 10;
+    }
+  });
+}
+
 fs.writeFileSync(catalogPath, JSON.stringify(catalog, null, 2), 'utf8');
 console.log('✓ Successfully patched Pokémon stream URLs to Archive.org high-speed direct streams!');

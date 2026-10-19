@@ -155,13 +155,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         return;
       }
 
-      // If all direct sources failed but we have a Google Drive fileId, automatically switch to Drive Preview Player!
-      if (asset.fileId) {
-        console.info('Direct video stream unavailable. Switching to Google Drive Preview Player...');
-        setUseDrivePreview(true);
-        return;
-      }
-
+      // If all direct sources failed, show notice with retry and direct stream options
       setPlaybackError('The video source could not be played directly in this browser session. Click below to retry or open the stream.');
     };
 
