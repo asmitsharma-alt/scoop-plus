@@ -37,6 +37,8 @@ export interface PlayableAsset {
   fileId?: string;
   hindiAudioUrl?: string;
   audioTracksUrl?: string;
+  logoUrl?: string | null;
+  logoPath?: string | null;
 }
 
 export interface ContinueWatchingItem {
@@ -90,6 +92,8 @@ export interface CatalogEpisode {
   rating?: number;
   tmdbId?: number;
   hindiAudioFileId?: string;
+  logoUrl?: string | null;
+  logoPath?: string | null;
 }
 
 export interface CatalogSeason {

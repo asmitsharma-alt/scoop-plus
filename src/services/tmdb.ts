@@ -185,5 +185,41 @@ export const TmdbService = {
   async getGenres(mediaType: MediaType = 'movie'): Promise<TmdbGenre[]> {
     const res = await fetchFromTmdb<{ genres: TmdbGenre[] }>(`/genre/${mediaType}/list`);
     return res?.genres || [];
+  },
+
+  /**
+   * Get transparent movie/show title logo from TMDB
+   */
+  async getTitleLogo(tmdbId: number, mediaType: MediaType = 'movie'): Promise<string | null> {
+    return getTitleLogo(tmdbId, mediaType);
   }
 };
+
+/**
+ * Resolves a transparent PNG title logo from TMDB.
+ * Priority: English -> Hindi -> Japanese -> First available.
+ */
+export async function getTitleLogo(
+  tmdbId: number,
+  mediaType: MediaType = 'movie'
+): Promise<string | null> {
+  if (!tmdbId) return null;
+  const endpoint = `/${mediaType}/${tmdbId}/images?include_image_language=en,hi,ja,null`;
+  const res = await fetchFromTmdb<{ logos?: { file_path: string; iso_639_1: string; width: number }[] }>(
+    endpoint,
+    1000 * 60 * 60 * 24 * 7 // 7 days cache
+  );
+  if (!res?.logos || res.logos.length === 0) return null;
+
+  const enLogo = res.logos.find(l => l.iso_639_1 === 'en');
+  if (enLogo) return enLogo.file_path;
+
+  const hiLogo = res.logos.find(l => l.iso_639_1 === 'hi');
+  if (hiLogo) return hiLogo.file_path;
+
+  const jaLogo = res.logos.find(l => l.iso_639_1 === 'ja');
+  if (jaLogo) return jaLogo.file_path;
+
+  return res.logos[0]?.file_path || null;
+}
+

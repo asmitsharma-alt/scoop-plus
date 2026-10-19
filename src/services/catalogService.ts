@@ -327,6 +327,8 @@ export class CatalogService {
       fileId: episode.fileId,
       hindiAudioUrl,
       audioTracksUrl,
+      logoUrl: episode.logoUrl || episode.logoPath || undefined,
+      logoPath: episode.logoPath || undefined,
       sources
     };
   }

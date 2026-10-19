@@ -253,11 +253,12 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
             {onNextEpisode && hasNextEpisode && (
               <button
                 onClick={onNextEpisode}
-                className="w-10 h-10 rounded-xl bg-[#141824] active:bg-[#CCFF00] text-slate-300 active:text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center justify-center cursor-pointer shrink-0"
+                className="h-10 px-2.5 rounded-xl bg-[#CCFF00] text-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center gap-1 cursor-pointer shrink-0 font-black text-xs active:translate-x-[1px] active:translate-y-[1px]"
                 title="Next Episode"
                 aria-label="Next Episode"
               >
-                <SkipForward className="w-4 h-4" />
+                <SkipForward className="w-3.5 h-3.5 fill-black" />
+                <span className="text-[11px] font-black">Next</span>
               </button>
             )}
           </div>
@@ -390,18 +391,14 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
           </button>
 
           {/* Next Episode */}
-          {onNextEpisode && (
+          {onNextEpisode && hasNextEpisode && (
             <button
               onClick={onNextEpisode}
-              disabled={!hasNextEpisode}
-              className={`w-9 h-9 rounded-xl border-2 flex items-center justify-center transition-all cursor-pointer ${
-                hasNextEpisode 
-                  ? 'bg-[#141824] hover:bg-[#CCFF00] text-slate-300 hover:text-black border-black shadow-[2px_2px_0px_#000] active:translate-x-[1px] active:translate-y-[1px]' 
-                  : 'text-slate-600 border-transparent opacity-30 cursor-not-allowed'
-              }`}
+              className="h-10 px-3 rounded-xl bg-[#CCFF00] hover:bg-[#d8ff26] text-black border-2 border-black shadow-[2px_2px_0px_#000] active:translate-x-[1px] active:translate-y-[1px] flex items-center gap-1.5 transition-all cursor-pointer font-black text-xs shrink-0"
               title="Next Episode (N)"
             >
-              <SkipForward className="w-4 h-4" />
+              <SkipForward className="w-4 h-4 fill-black" />
+              <span className="hidden sm:inline">Next</span>
             </button>
           )}
 

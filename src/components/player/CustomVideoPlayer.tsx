@@ -2,12 +2,13 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Hls from 'hls.js';
 import { 
   ArrowLeft, RotateCcw, 
-  RotateCw, Loader2, ShieldAlert, SkipForward, SkipBack, ExternalLink, Play,
+  RotateCw, Loader2, ShieldAlert, ExternalLink, Play,
   Maximize, Minimize
 } from 'lucide-react';
 import { PlayableAsset } from '../../types/media';
 import { PlaybackControls } from './PlaybackControls';
 import { StorageService } from '../../services/storage';
+import { getTitleLogo, getTmdbImageUrl } from '../../services/tmdb';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 
@@ -78,6 +79,41 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     setSourceIndex(0);
     setPlaybackError(null);
   }, [asset.id]);
+
+  // Transparent Movie Title Logo treatment
+  const [logoUrl, setLogoUrl] = useState<string | null>(asset.logoUrl || null);
+
+  useEffect(() => {
+    let isMounted = true;
+    if (asset.logoUrl) {
+      setLogoUrl(
+        asset.logoUrl.startsWith('http') || asset.logoUrl.startsWith('/')
+          ? asset.logoUrl
+          : getTmdbImageUrl(asset.logoUrl, 'original')
+      );
+      return;
+    }
+    if (asset.logoPath) {
+      setLogoUrl(getTmdbImageUrl(asset.logoPath, 'original'));
+      return;
+    }
+    if (asset.tmdbId) {
+      getTitleLogo(asset.tmdbId, asset.mediaType).then((path) => {
+        if (isMounted && path) {
+          setLogoUrl(getTmdbImageUrl(path, 'original'));
+        } else if (isMounted) {
+          setLogoUrl(null);
+        }
+      }).catch(() => {
+        if (isMounted) setLogoUrl(null);
+      });
+    } else {
+      setLogoUrl(null);
+    }
+    return () => {
+      isMounted = false;
+    };
+  }, [asset.id, asset.tmdbId, asset.mediaType, asset.logoUrl, asset.logoPath]);
 
   // Multiple Audio Tracks (Catalyst AppSail Hybrid Engine)
   const [selectedAudioTrack, setSelectedAudioTrack] = useState<number>(1);
@@ -1078,52 +1114,30 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           <span className="hidden sm:inline">{isFullscreen ? 'Exit Fullscreen' : 'Back'}</span>
         </button>
 
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          {/* Previous Episode Button */}
-          {hasPreviousEpisode && onPreviousEpisode && (
-            <button
-              onClick={onPreviousEpisode}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/80 hover:bg-[#1a202e] text-slate-300 hover:text-white border-2 border-black shadow-[2px_2px_0px_#000] text-xs font-bold cursor-pointer shrink-0"
-              title="Previous Episode (P)"
-            >
-              <SkipBack className="w-3.5 h-3.5" />
-              <span>Prev Ep</span>
-            </button>
-          )}
-
-          {/* Episode Info */}
-          <div className="flex flex-col items-end min-w-0">
-            <h3 className="text-xs sm:text-sm font-black text-white font-display drop-shadow truncate max-w-[140px] sm:max-w-md">
+        {/* Title Treatment: Transparent Logo or Typography */}
+        <div className="flex flex-col items-end min-w-0 max-w-[70%] sm:max-w-[50%]">
+          {logoUrl ? (
+            <img
+              src={logoUrl}
+              alt={asset.title}
+              className="h-8 sm:h-12 max-w-[170px] sm:max-w-xs object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)] filter select-none transition-all duration-300"
+              onError={() => setLogoUrl(null)}
+            />
+          ) : (
+            <h3 className="text-xs sm:text-base font-black text-white font-display drop-shadow truncate">
               {asset.title}
             </h3>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              {asset.seasonNumber !== undefined && asset.episodeNumber !== undefined ? (
-                <span className="text-[10px] font-mono text-[#CCFF00] font-bold">
-                  S{asset.seasonNumber} : E{asset.episodeNumber}
-                </span>
-              ) : (
-                <span className="text-[10px] font-mono text-[#00F5A0] font-bold">1080p FHD</span>
-              )}
-              {activeAudioUrl && (
-                <span className="text-[10px] font-mono bg-[#CCFF00] text-black px-1.5 py-0.2 rounded font-black border border-black shadow-[1px_1px_0px_#000]">
-                  {selectedAudioTrack === 0 ? 'JAPANESE' : 'HINDI'}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Next Episode Button */}
-          {hasNextEpisode && onNextEpisode && (
-            <button
-              onClick={onNextEpisode}
-              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-[#CCFF00] hover:bg-[#d8ff26] active:translate-x-[1px] active:translate-y-[1px] text-black border-2 border-black shadow-[2px_2px_0px_#000] sm:shadow-[2.5px_2.5px_0px_#000] text-xs font-black transition-all cursor-pointer select-none shrink-0"
-              title="Next Episode (N)"
-            >
-              <span className="hidden sm:inline">Next Episode</span>
-              <span className="sm:hidden font-extrabold text-[11px]">Next</span>
-              <SkipForward className="w-3.5 h-3.5 fill-black" />
-            </button>
           )}
+          <div className="flex items-center gap-1.5 mt-1">
+            <span className="text-[10px] font-mono text-[#00F5A0] font-black uppercase tracking-wider">
+              1080p FHD
+            </span>
+            {activeAudioUrl && (
+              <span className="text-[10px] font-mono bg-[#CCFF00] text-black px-1.5 py-0.5 rounded font-black border border-black shadow-[1px_1px_0px_#000]">
+                {selectedAudioTrack === 0 ? 'JAPANESE' : 'HINDI'}
+              </span>
+            )}
+          </div>
         </div>
       </div>
 

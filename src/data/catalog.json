@@ -40848,7 +40848,8 @@
               "posterPath": "/wc7XQbfx6EIQqCuvmBMt3aisb2Y.jpg",
               "backdrop": "/1aABIiqBY7yoQESE8qWvR0w9bJZ.jpg",
               "backdropUrl": "/1aABIiqBY7yoQESE8qWvR0w9bJZ.jpg",
-              "backdropPath": "/1aABIiqBY7yoQESE8qWvR0w9bJZ.jpg"
+              "backdropPath": "/1aABIiqBY7yoQESE8qWvR0w9bJZ.jpg",
+              "logoUrl": "/logos/stand_by_me_doraemon_1_logo_en.png"
             },
             {
               "id": "doraemon_movie_40",
@@ -40867,7 +40868,8 @@
               "posterPath": "/vBv8iOFPLnXmtELUjcFc7OKHsR4.jpg",
               "backdrop": "/yM6YjOtxo8q5lHq3Jk0H0xI2tWp.jpg",
               "backdropUrl": "/yM6YjOtxo8q5lHq3Jk0H0xI2tWp.jpg",
-              "backdropPath": "/yM6YjOtxo8q5lHq3Jk0H0xI2tWp.jpg"
+              "backdropPath": "/yM6YjOtxo8q5lHq3Jk0H0xI2tWp.jpg",
+              "logoUrl": "/logos/stand_by_me_doraemon_2_logo_en.png"
             }
           ]
         }
@@ -44758,7 +44760,9 @@
               "backdropPath": "/n65ypE18pRsYjrYbCwEtiSgNEpx.jpg",
               "year": 1996,
               "rating": 7.2,
-              "overview": "The Futaba Kindergarten kids are so excited for their trip to the Henderland amusement park, but Shin-chan soon learns there are evil forces at play!"
+              "overview": "The Futaba Kindergarten kids are so excited for their trip to the Henderland amusement park, but Shin-chan soon learns there are evil forces at play!",
+              "logoUrl": "/logos/logo_shinchan_movie_1.png",
+              "logoPath": "/sESCSFVYUH3L3YYyh3BqNwkjsO6.png"
             },
             {
               "id": "shinchan_movie_2",
@@ -44781,7 +44785,9 @@
               "backdropPath": "/ubpleh5Oj6ymlZsGUGo77hOKXXR.jpg",
               "year": 1997,
               "rating": 7.3,
-              "overview": "A struggle ensues between the Okama and the Hexson over mystical orbs which are keys to evil powers. Things get even worse when Himawari accidentally swallows one of the glowing orbs!"
+              "overview": "A struggle ensues between the Okama and the Hexson over mystical orbs which are keys to evil powers. Things get even worse when Himawari accidentally swallows one of the glowing orbs!",
+              "logoUrl": "/logos/logo_shinchan_movie_2.png",
+              "logoPath": "/AtehcR3RyBgWHLBWKBE9GQPJFlT.png"
             },
             {
               "id": "shinchan_movie_3",
@@ -44804,7 +44810,9 @@
               "backdropPath": "/qHJe3nWhDaRk4LguKuYtQk4aA8y.jpg",
               "year": 1999,
               "rating": 6.4,
-              "overview": "A giant robot terrorizes Kasukabe as an evil underground group tries to destroy the world's hot springs. The Nohara family teams up with the Hot Springs Guards to protect the springs of legend."
+              "overview": "A giant robot terrorizes Kasukabe as an evil underground group tries to destroy the world's hot springs. The Nohara family teams up with the Hot Springs Guards to protect the springs of legend.",
+              "logoUrl": "/logos/logo_shinchan_movie_3.png",
+              "logoPath": "/4Zj9cTlSvyQdPoDph4l4l7xo8Hg.png"
             },
             {
               "id": "shinchan_movie_4",
@@ -44827,7 +44835,9 @@
               "backdropPath": "/snDGwQ3fbfNiGwUfT7dVPQ4MTSV.jpg",
               "year": 2010,
               "rating": 7.6,
-              "overview": "Tamiko, a woman claiming to be Shin-chan's future bride, arrives from the desolate Neo Tokyo of the future. Shin-chan journeys forward in time to save his adult self and prevent world domination!"
+              "overview": "Tamiko, a woman claiming to be Shin-chan's future bride, arrives from the desolate Neo Tokyo of the future. Shin-chan journeys forward in time to save his adult self and prevent world domination!",
+              "logoUrl": "/logos/logo_shinchan_movie_4.png",
+              "logoPath": "/pztnJRiKr1tIQauj7zKXKOXW5Ca.png"
             },
             {
               "id": "shinchan_movie_5",
@@ -44850,7 +44860,9 @@
               "backdropPath": "/xGGqwdWOrCfOpwK6RGqswbihwxY.jpg",
               "year": 2001,
               "rating": 8.2,
-              "overview": "When a nostalgic 20th Century Expo enchants adults across Japan with scents of their youth, they abandon their responsibilities. Shin-chan and the Kasukabe Defense Force must venture forward to reclaim their parents and the future."
+              "overview": "When a nostalgic 20th Century Expo enchants adults across Japan with scents of their youth, they abandon their responsibilities. Shin-chan and the Kasukabe Defense Force must venture forward to reclaim their parents and the future.",
+              "logoUrl": "/logos/logo_shinchan_movie_5.png",
+              "logoPath": "/xjEiW3u05Oj64rxYruPXCEPvcU9.png"
             },
             {
               "id": "shinchan_movie_6",
@@ -44873,7 +44885,9 @@
               "backdropPath": "/lvoACuXwhmOCr0I29QflIhYGPjd.jpg",
               "year": 2004,
               "rating": 7,
-              "overview": "Playing hide-and-seek in an old cinema, Shin-chan and his friends get magically sucked into a dusty Western flick, losing their memories one by one as they strive to defeat the governor and return home."
+              "overview": "Playing hide-and-seek in an old cinema, Shin-chan and his friends get magically sucked into a dusty Western flick, losing their memories one by one as they strive to defeat the governor and return home.",
+              "logoUrl": "/logos/logo_shinchan_movie_6.png",
+              "logoPath": "/sDqL2DSpOBYjfahoFFtfw5Z08dL.png"
             },
             {
               "id": "shinchan_movie_7",
@@ -44896,7 +44910,9 @@
               "backdropPath": "/mBASjOb6DecQGZGPvnPlhOgnAUj.jpg",
               "year": 2015,
               "rating": 7,
-              "overview": "The Noharas relocate to Madakueruyobaka, Mexico after Hiroshi's promotion. But when mutant carnivorous cacti begin devouring the town, Shin-chan leads a courageous town defense!"
+              "overview": "The Noharas relocate to Madakueruyobaka, Mexico after Hiroshi's promotion. But when mutant carnivorous cacti begin devouring the town, Shin-chan leads a courageous town defense!",
+              "logoUrl": "/logos/logo_shinchan_movie_7.png",
+              "logoPath": "/dQW0IGbyXBSkKAWzkvTpuVrHBtv.png"
             },
             {
               "id": "shinchan_movie_8",
@@ -44919,7 +44935,9 @@
               "backdropPath": "/obqeCTbgmCjqvj9LWjjrAucTszH.jpg",
               "year": 2011,
               "rating": 6.7,
-              "overview": "Shin-chan is recruited by Lemon, a mysterious girl who claims to be an Action Mask secret agent. Shin-chan trains to become a top spy on a mission to infiltrate the Dr. Hekideru Research Institute."
+              "overview": "Shin-chan is recruited by Lemon, a mysterious girl who claims to be an Action Mask secret agent. Shin-chan trains to become a top spy on a mission to infiltrate the Dr. Hekideru Research Institute.",
+              "logoUrl": "/logos/logo_shinchan_movie_8.png",
+              "logoPath": "/hXLZHAs1Awinr3hAjdRr7YrENX5.png"
             },
             {
               "id": "shinchan_movie_9",
@@ -44942,7 +44960,9 @@
               "backdropPath": "/s7LkZrweSohEsAtUJYgVgOHNGS8.jpg",
               "year": 2021,
               "rating": 7.6,
-              "overview": "Shin-chan and the Kasukabe Defense Force attend a one-week stay at Tenkatouitsu Kasukabe Private Academy. But when Kazama is attacked and turned completely foolish, the gang forms a detective agency to solve the mystery."
+              "overview": "Shin-chan and the Kasukabe Defense Force attend a one-week stay at Tenkatouitsu Kasukabe Private Academy. But when Kazama is attacked and turned completely foolish, the gang forms a detective agency to solve the mystery.",
+              "logoUrl": "/logos/logo_shinchan_movie_9.png",
+              "logoPath": "/QrVBYuLshZRdb6toZv2KUh1B4Z.png"
             },
             {
               "id": "shinchan_movie_10",
@@ -44965,7 +44985,9 @@
               "backdropPath": "/omh9QGm5Sdk8OfKx76ukF7tZ1Ey.jpg",
               "year": 2022,
               "rating": 7.2,
-              "overview": "A woman named Chiyo Hesogakure arrives claiming she is Shin-chan's real mother and takes him to an ancestral ninja village. Shin-chan must master secret ninja arts to stop the Earth's navel stopper from blowing!"
+              "overview": "A woman named Chiyo Hesogakure arrives claiming she is Shin-chan's real mother and takes him to an ancestral ninja village. Shin-chan must master secret ninja arts to stop the Earth's navel stopper from blowing!",
+              "logoUrl": "/logos/logo_shinchan_movie_10.png",
+              "logoPath": "/gA2wYh1VwaGtsrtKmxj1Ily5GoP.png"
             },
             {
               "id": "shinchan_movie_11",
@@ -44988,7 +45010,9 @@
               "backdropPath": "/gjEiHrj8dSsgL25XbIxT9o5qO3u.jpg",
               "year": 2023,
               "rating": 7.2,
-              "overview": "A glowing white light from the cosmos strikes Shin-chan, granting him telekinetic superpowers! When a disgruntled man is hit by dark cosmic rays and starts wrecking havoc, Shin-chan steps up to save the world in stunning 3D CG."
+              "overview": "A glowing white light from the cosmos strikes Shin-chan, granting him telekinetic superpowers! When a disgruntled man is hit by dark cosmic rays and starts wrecking havoc, Shin-chan steps up to save the world in stunning 3D CG.",
+              "logoUrl": "/logos/logo_shinchan_movie_11.png",
+              "logoPath": "/2jnZj4zmSYLPm0Zq8m5L2W1uUUY.png"
             },
             {
               "id": "shinchan_movie_12",
@@ -45011,7 +45035,9 @@
               "backdropPath": "/o7mV4RKh1ZwuUdsCHTgzmssENHQ.jpg",
               "year": 2024,
               "rating": 6,
-              "overview": "Shiro discovers a small baby dinosaur named Nana by the riverbed. As Shin-chan and friends form an unbreakable bond with Nana, dinosaurs escape from the ultra-modern 'Dino's Island' theme park and run rampant in Tokyo and Kasukabe!"
+              "overview": "Shiro discovers a small baby dinosaur named Nana by the riverbed. As Shin-chan and friends form an unbreakable bond with Nana, dinosaurs escape from the ultra-modern 'Dino's Island' theme park and run rampant in Tokyo and Kasukabe!",
+              "logoUrl": "/logos/logo_shinchan_movie_12.png",
+              "logoPath": "/m3d8G0lkMJgxTD9oCrp3GkAom42.png"
             },
             {
               "id": "shinchan_movie_13",
@@ -45034,7 +45060,9 @@
               "backdropPath": "/uHwUVYtQUHm1nYVQOuz2xPQZzFH.jpg",
               "year": 2025,
               "rating": 6.8,
-              "overview": "Shin-chan and the Kasukabe Defense Force light up the dance floor in an electrifying, spicy salsa musical adventure full of high-stakes comedy and sizzling dance battles!"
+              "overview": "Shin-chan and the Kasukabe Defense Force light up the dance floor in an electrifying, spicy salsa musical adventure full of high-stakes comedy and sizzling dance battles!",
+              "logoUrl": "/logos/logo_shinchan_movie_13.png",
+              "logoPath": "/tyQKa2oJzfED1oxh44fKsB57XNG.png"
             },
             {
               "id": "shinchan_movie_14",
