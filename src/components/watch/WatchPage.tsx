@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { 
   ArrowLeft, Play, Bookmark, BookmarkCheck, Share2, 
-  Sparkles, Star, Check, SkipForward, Layers
+  Sparkles, Star, Check, SkipForward, Layers, Tv
 } from 'lucide-react';
 import { 
   PlayableAsset, 
@@ -12,6 +12,7 @@ import {
 import { CatalogService } from '../../services/catalogService';
 import { getTmdbImageUrl } from '../../services/tmdb';
 import { CustomVideoPlayer } from '../player/CustomVideoPlayer';
+import { ExternalPlayerModal } from '../player/ExternalPlayerModal';
 import { Badge } from '../ui/Badge';
 
 interface WatchPageProps {
@@ -59,6 +60,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   // Autoplay next episode toggle
   const [autoPlayNext, setAutoPlayNext] = useState<boolean>(true);
   const [copiedShare, setCopiedShare] = useState<boolean>(false);
+  const [showExternalModal, setShowExternalModal] = useState<boolean>(false);
 
   // Get current season episodes
   const currentSeason: CatalogSeason | undefined = useMemo(() => {
@@ -282,6 +284,16 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                   >
                     {copiedShare ? <Check className="w-4 h-4 text-[#00F5A0]" /> : <Share2 className="w-4 h-4" />}
                     <span>{copiedShare ? 'Copied' : 'Share'}</span>
+                  </button>
+
+                  <button
+                    onClick={() => setShowExternalModal(true)}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#141824] hover:bg-[#1a202e] text-[#CCFF00] hover:text-white text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] transition-transform active:translate-x-0.5 active:translate-y-0.5 cursor-pointer"
+                    title="Play in External Player (VLC, MX Player, MPV)"
+                  >
+                    <Tv className="w-4 h-4 text-[#CCFF00]" />
+                    <span className="hidden sm:inline">External Player</span>
+                    <span className="sm:hidden">External</span>
                   </button>
 
                   <button
@@ -590,6 +602,14 @@ export const WatchPage: React.FC<WatchPageProps> = ({
         </section>
 
       </main>
+
+      {/* External Player Modal */}
+      <ExternalPlayerModal
+        isOpen={showExternalModal}
+        onClose={() => setShowExternalModal(false)}
+        streamUrl={asset.sources[0]?.url || ''}
+        title={asset.cleanTitle || asset.title}
+      />
     </div>
   );
 };

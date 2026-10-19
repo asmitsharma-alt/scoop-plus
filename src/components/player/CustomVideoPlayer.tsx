@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import Hls from 'hls.js';
 import mpegts from 'mpegts.js';
 import { 
@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { PlayableAsset } from '../../types/media';
 import { PlaybackControls } from './PlaybackControls';
+import { ExternalPlayerModal } from './ExternalPlayerModal';
 import { StorageService } from '../../services/storage';
 import { getTitleLogo, getTmdbImageUrl } from '../../services/tmdb';
 import { Button } from '../ui/Button';
@@ -64,6 +65,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const [isBuffering, setIsBuffering] = useState(true);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [showExternalPlayerModal, setShowExternalPlayerModal] = useState(false);
 
   // Subtitles
   const [currentSubtitle, setCurrentSubtitle] = useState<string | null>(null);
@@ -124,47 +126,23 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     };
   }, [asset.id, asset.tmdbId, asset.mediaType, asset.logoUrl, asset.logoPath]);
 
-  // Multiple Audio Tracks (Catalyst AppSail Hybrid Engine + Direct Edge CDN)
-  const [selectedAudioTrack, setSelectedAudioTrack] = useState<number>(1);
-  const [availableAudioTracks, setAvailableAudioTracks] = useState<{ index: number; label: string; language: string }[]>(
-    asset.audioTracksUrl ? [
-      { index: 1, label: 'Hindi (Dub)', language: 'hin' },
-      { index: 0, label: 'Japanese (Original)', language: 'jpn' }
-    ] : asset.hindiAudioUrl ? [
-      { index: 1, label: 'Hindi (Dub)', language: 'hin' },
-      { index: 0, label: 'Original', language: 'orig' }
-    ] : []
-  );
-
-  // Fetch live audio track discovery from AppSail if applicable
-  useEffect(() => {
-    if (asset.audioTracksUrl) {
-      fetch(asset.audioTracksUrl)
-        .then(res => res.json())
-        .then(data => {
-          if (data && data.tracks && data.tracks.length > 0) {
-            setAvailableAudioTracks(data.tracks.map((t: any) => ({
-              index: t.index,
-              label: t.label || (t.index === 1 ? 'Hindi' : (t.index === 0 ? 'Japanese' : `Track ${t.index + 1}`)),
-              language: t.language || (t.index === 1 ? 'hin' : (t.index === 0 ? 'jpn' : 'und'))
-            })));
-          }
-        })
-        .catch(err => console.warn('Could not fetch audio tracks list:', err));
+  // Multiple Audio Tracks (Direct Edge CDN Hindi Audio Track)
+  const [selectedAudioTrack, setSelectedAudioTrack] = useState<number>(asset.hindiAudioUrl ? 1 : 0);
+  const availableAudioTracks = useMemo(() => {
+    if (asset.hindiAudioUrl) {
+      return [
+        { index: 1, label: 'Hindi (Dub)', language: 'hin' },
+        { index: 0, label: 'Japanese (Original)', language: 'jpn' }
+      ];
     }
-  }, [asset.audioTracksUrl]);
+    return [];
+  }, [asset.hindiAudioUrl]);
 
-  // Current active audio stream URL:
-  // If track is 1 (Hindi) and direct CDN URL exists, use direct CDN URL for sub-200ms loading and byte-range seeking!
-  // Otherwise fall back to on-the-fly AppSail extraction stream.
-  const activeAudioUrl = (selectedAudioTrack === 1 && asset.hindiAudioUrl)
-    ? asset.hindiAudioUrl
-    : (asset.audioTracksUrl && asset.fileId)
-      ? `https://scoop-audio-50046883835.development.catalystappsail.in/stream-audio?id=${asset.fileId}&track=${selectedAudioTrack}`
-      : asset.hindiAudioUrl;
+  // Current active audio stream URL (Hindi external track or null)
+  const activeAudioUrl = asset.hindiAudioUrl || null;
 
-  // External audio is active when an external track is configured and user hasn't selected embedded native track 0
-  const isExternalAudioActive = Boolean(activeAudioUrl && (!asset.audioTracksUrl || selectedAudioTrack !== 0));
+  // External audio is active when Hindi audio is present and user selected track 1
+  const isExternalAudioActive = Boolean(activeAudioUrl && selectedAudioTrack === 1);
 
   const handleAudioTrackChange = (newTrackIndex: number) => {
     if (newTrackIndex === selectedAudioTrack) return;
@@ -184,13 +162,8 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       return;
     }
 
-    // Case 2: Switching to external track (Hindi / Track 1 or dynamic track)
-    const targetUrl = (newTrackIndex === 1 && asset.hindiAudioUrl)
-      ? asset.hindiAudioUrl
-      : (asset.fileId
-        ? `https://scoop-audio-50046883835.development.catalystappsail.in/stream-audio?id=${asset.fileId}&track=${newTrackIndex}`
-        : asset.hindiAudioUrl);
-
+    // Case 2: Switching to external Hindi audio track (Track 1)
+    const targetUrl = asset.hindiAudioUrl;
     if (!audio || !targetUrl) return;
 
     // Mute video so embedded audio does not overlap
@@ -210,7 +183,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       return;
     }
 
-    // Otherwise load new audio source with soft crossfade
+    // Otherwise load new audio source with soft micro-ramp
     const prevVol = isMuted ? 0 : volume;
     audio.volume = 0;
     audio.src = targetUrl;
@@ -224,7 +197,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       }
       if (videoRef.current && !videoRef.current.paused) {
         audio.play().then(() => {
-          // Micro ramp (60ms) to eliminate popping
           let rampStep = 0;
           const rampTimer = setInterval(() => {
             rampStep++;
@@ -1190,32 +1162,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
             setIsBuffering(false);
           }}
           onError={() => {
-            const audio = audioRef.current;
+            // External audio stream unavailable, fallback to embedded video audio track
+            console.warn('[Audio Engine] External audio stream error, falling back to embedded video audio track');
             const video = videoRef.current;
-            const appsailUrl = (asset.fileId && asset.audioTracksUrl)
-              ? `https://scoop-audio-50046883835.development.catalystappsail.in/stream-audio?id=${asset.fileId}&track=${selectedAudioTrack || 1}`
-              : null;
-
-            // Stage 1 Fallback: If direct Edge CDN audio file failed (e.g. 403 Google Drive Quota Exceeded),
-            // seamlessly switch to live AppSail audio stream extraction
-            if (audio && appsailUrl && !audio.src.includes('catalystappsail.in')) {
-              console.warn('[Audio Engine] Direct audio stream error, seamlessly falling back to AppSail extraction stream');
-              audio.src = appsailUrl;
-              audio.muted = isMuted;
-              audio.volume = volume;
-              audio.playbackRate = playbackSpeed;
-              if (video) {
-                audio.currentTime = video.currentTime;
-              }
-              audio.load();
-              if (video && !video.paused) {
-                audio.play().catch(() => {});
-              }
-              return;
-            }
-
-            // Stage 2 Fallback: If both external streams failed, unmute native video audio so user always has sound
-            console.warn('[Audio Engine] External audio stream unavailable, falling back to embedded video audio track');
             if (video) {
               video.muted = isMuted;
               video.volume = volume;
@@ -1483,6 +1432,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           audioTracks={availableAudioTracks}
           currentAudioTrack={selectedAudioTrack}
           onAudioTrackChange={handleAudioTrackChange}
+          onOpenExternalPlayer={() => setShowExternalPlayerModal(true)}
           onNextEpisode={onNextEpisode}
           hasNextEpisode={hasNextEpisode}
           onPreviousEpisode={onPreviousEpisode}
@@ -1490,6 +1440,14 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           onMenuOpenChange={setIsMenuOpen}
         />
       </div>
+
+      {/* External Player Modal */}
+      <ExternalPlayerModal
+        isOpen={showExternalPlayerModal}
+        onClose={() => setShowExternalPlayerModal(false)}
+        streamUrl={activeSource?.url || ''}
+        title={asset.cleanTitle || asset.title}
+      />
 
     </div>
   );

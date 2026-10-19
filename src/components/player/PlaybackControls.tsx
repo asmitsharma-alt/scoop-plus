@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   Play, Pause, RotateCcw, RotateCw, Volume2, VolumeX, 
   Maximize, Minimize, PictureInPicture, Settings, 
-  Subtitles, Check, SkipForward, SkipBack, Languages 
+  Subtitles, Check, SkipForward, SkipBack, Languages, ExternalLink 
 } from 'lucide-react';
 
 interface PlaybackControlsProps {
@@ -32,6 +32,7 @@ interface PlaybackControlsProps {
   onPreviousEpisode?: () => void;
   hasPreviousEpisode?: boolean;
   onMenuOpenChange?: (isOpen: boolean) => void;
+  onOpenExternalPlayer?: () => void;
 }
 
 export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
@@ -60,7 +61,8 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
   hasNextEpisode = false,
   onPreviousEpisode,
   hasPreviousEpisode = false,
-  onMenuOpenChange
+  onMenuOpenChange,
+  onOpenExternalPlayer
 }) => {
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [showSubtitlesMenu, setShowSubtitlesMenu] = useState(false);
@@ -419,6 +421,25 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
               <span className="text-[10px] font-mono font-bold text-slate-400 uppercase">Open</span>
             </button>
           </div>
+
+          {/* External Player (VLC / MX Player) */}
+          {onOpenExternalPlayer && (
+            <div className="pt-2 border-t border-white/10">
+              <button
+                onClick={() => {
+                  onOpenExternalPlayer();
+                  setShowSettingsMenu(false);
+                }}
+                className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#CCFF00]/15 border border-[#CCFF00]/40 active:bg-[#CCFF00]/30 text-white font-bold cursor-pointer transition-colors"
+              >
+                <span className="flex items-center gap-2">
+                  <ExternalLink className="w-4 h-4 text-[#CCFF00]" />
+                  <span className="text-white font-black">External Player</span>
+                </span>
+                <span className="text-[10px] font-mono font-black text-[#CCFF00] uppercase">VLC / MX</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -668,6 +689,25 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {/* External Player (VLC / MX Player) */}
+                {onOpenExternalPlayer && (
+                  <div className="pt-2 border-t border-white/10">
+                    <button
+                      onClick={() => {
+                        onOpenExternalPlayer();
+                        setShowSettingsMenu(false);
+                      }}
+                      className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl bg-[#CCFF00]/15 border border-[#CCFF00]/40 hover:bg-[#CCFF00]/25 text-white font-bold cursor-pointer transition-colors"
+                    >
+                      <span className="flex items-center gap-2">
+                        <ExternalLink className="w-3.5 h-3.5 text-[#CCFF00]" />
+                        <span className="text-white font-black text-xs">External Player</span>
+                      </span>
+                      <span className="text-[9px] font-mono font-black text-[#CCFF00] uppercase">VLC / MX</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
