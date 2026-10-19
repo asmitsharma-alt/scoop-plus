@@ -21,9 +21,6 @@ interface PlaybackControlsProps {
   onToggleFullscreen: () => void;
   onTogglePip: () => void;
   onSkipSeconds: (sec: number) => void;
-  qualities?: string[];
-  currentQuality?: string;
-  onQualityChange?: (quality: string) => void;
   subtitles?: { label: string; lang: string }[];
   currentSubtitle?: string | null;
   onSubtitleChange?: (lang: string | null) => void;
@@ -50,9 +47,6 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
   onToggleFullscreen,
   onTogglePip,
   onSkipSeconds,
-  qualities = [],
-  currentQuality = 'Auto',
-  onQualityChange,
   subtitles = [],
   currentSubtitle = null,
   onSubtitleChange,
@@ -64,9 +58,8 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
 }) => {
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [showSubtitlesMenu, setShowSubtitlesMenu] = useState(false);
-  const [showQualityMenu, setShowQualityMenu] = useState(false);
 
-  const isAnyMenuOpen = showSettingsMenu || showSubtitlesMenu || showQualityMenu;
+  const isAnyMenuOpen = showSettingsMenu || showSubtitlesMenu;
 
   React.useEffect(() => {
     onMenuOpenChange?.(isAnyMenuOpen);
@@ -97,7 +90,6 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
           onClick={() => {
             setShowSettingsMenu(false);
             setShowSubtitlesMenu(false);
-            setShowQualityMenu(false);
           }}
         />
       )}
@@ -166,7 +158,6 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                 onClick={() => {
                   setShowSubtitlesMenu(!showSubtitlesMenu);
                   setShowSettingsMenu(false);
-                  setShowQualityMenu(false);
                 }}
                 className={`w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
                   currentSubtitle
@@ -180,43 +171,11 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
               </button>
             )}
 
-            {/* Quality Pill */}
-            {qualities.length > 0 && onQualityChange && (
-              <button
-                onClick={() => {
-                  setShowQualityMenu(!showQualityMenu);
-                  setShowSettingsMenu(false);
-                  setShowSubtitlesMenu(false);
-                }}
-                className={`h-8 px-2 rounded-xl font-mono text-[10px] font-black border-2 border-black shadow-[1.5px_1.5px_0px_#000] flex items-center gap-1 transition-transform active:translate-x-[1px] active:translate-y-[1px] cursor-pointer ${
-                  showQualityMenu
-                    ? 'bg-[#CCFF00] text-black'
-                    : 'bg-[#141824] text-[#00F5A0]'
-                }`}
-                title="Video Resolution"
-                aria-label="Video Resolution"
-              >
-                <span>
-                  {currentQuality.includes('1080') 
-                    ? '1080p' 
-                    : currentQuality.includes('720') 
-                    ? '720p' 
-                    : currentQuality.includes('480') 
-                    ? '480p' 
-                    : currentQuality.includes('360') 
-                    ? '360p' 
-                    : 'Auto'
-                  }
-                </span>
-              </button>
-            )}
-
             {/* Playback Settings / Speed */}
             <button
               onClick={() => {
                 setShowSettingsMenu(!showSettingsMenu);
                 setShowSubtitlesMenu(false);
-                setShowQualityMenu(false);
               }}
               className={`w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
                 showSettingsMenu
@@ -322,40 +281,6 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
       </div>
 
       {/* Mobile Popups (anchored safely above mobile controls) */}
-      {showQualityMenu && (
-        <div className="md:hidden absolute bottom-24 right-3 max-w-[calc(100vw-24px)] w-56 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-3 flex flex-col gap-1.5 z-50 text-xs">
-          <div className="flex items-center justify-between px-2 py-1 mb-1 border-b border-white/10">
-            <span className="text-[10px] font-mono uppercase font-black text-slate-400">
-              Resolution
-            </span>
-            <span className="text-[9px] font-mono font-bold bg-[#CCFF00] text-black px-1.5 py-0.5 rounded border border-black">
-              INSTANT
-            </span>
-          </div>
-
-          {qualities.map((q) => {
-            const isSelected = currentQuality === q || (q.startsWith('Auto') && currentQuality.startsWith('Auto'));
-            return (
-              <button
-                key={q}
-                onClick={() => {
-                  onQualityChange?.(q);
-                  setShowQualityMenu(false);
-                }}
-                className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-left font-bold cursor-pointer transition-colors ${
-                  isSelected
-                    ? 'bg-[#CCFF00] text-black shadow-[1.5px_1.5px_0px_#000]'
-                    : 'text-slate-300 active:bg-white/10 active:text-white'
-                }`}
-              >
-                <span className="font-mono text-xs">{q}</span>
-                {isSelected && <Check className="w-4 h-4 stroke-[3]" />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {showSubtitlesMenu && (
         <div className="md:hidden absolute bottom-24 right-3 max-w-[calc(100vw-24px)] w-52 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-3 flex flex-col gap-1.5 z-50 text-xs">
           <span className="text-[10px] font-mono uppercase font-black text-slate-400 px-2 py-1">
@@ -415,32 +340,6 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
               ))}
             </div>
           </div>
-
-          {/* Quality Section inside settings */}
-          {qualities.length > 0 && onQualityChange && (
-            <div className="border-t border-white/10 pt-2.5">
-              <span className="text-[10px] font-mono uppercase font-black text-slate-400 block mb-2">
-                Resolution
-              </span>
-              <div className="flex flex-col gap-1 max-h-36 overflow-y-auto">
-                {qualities.map((q) => (
-                  <button
-                    key={q}
-                    onClick={() => {
-                      onQualityChange(q);
-                      setShowSettingsMenu(false);
-                    }}
-                    className={`flex items-center justify-between px-3 py-2 rounded-lg text-left font-bold cursor-pointer ${
-                      currentQuality === q ? 'bg-[#C4B5FD] text-black' : 'text-slate-300 active:bg-white/10'
-                    }`}
-                  >
-                    <span>{q}</span>
-                    {currentQuality === q && <Check className="w-4 h-4" />}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       )}
 
@@ -609,80 +508,12 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
             </div>
           )}
 
-          {/* Dedicated Resolution / Quality Button */}
-          {qualities.length > 0 && onQualityChange && (
-            <div className="relative">
-              <button
-                onClick={() => {
-                  setShowQualityMenu(!showQualityMenu);
-                  setShowSettingsMenu(false);
-                  setShowSubtitlesMenu(false);
-                }}
-                className={`px-2.5 py-1 rounded-xl font-mono text-[11px] font-black border-2 border-black shadow-[2px_2px_0px_#000] flex items-center gap-1.5 transition-transform active:translate-x-[1px] active:translate-y-[1px] cursor-pointer ${
-                  showQualityMenu
-                    ? 'bg-[#CCFF00] text-black'
-                    : 'bg-[#141824] hover:bg-[#1a202e] text-[#00F5A0]'
-                }`}
-                title="Change Video Resolution"
-              >
-                <span>
-                  {currentQuality.includes('1080') 
-                    ? '1080p' 
-                    : currentQuality.includes('720') 
-                    ? '720p' 
-                    : currentQuality.includes('480') 
-                    ? '480p' 
-                    : currentQuality.includes('360') 
-                    ? '360p' 
-                    : 'Auto'
-                  }
-                </span>
-              </button>
-
-              {/* Quality Dropdown Popup */}
-              {showQualityMenu && (
-                <div className="absolute bottom-12 right-0 w-52 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-2.5 flex flex-col gap-1 z-40 text-xs">
-                  <div className="flex items-center justify-between px-2 py-1 mb-1 border-b border-white/10">
-                    <span className="text-[10px] font-mono uppercase font-black text-slate-400">
-                      Resolution
-                    </span>
-                    <span className="text-[9px] font-mono font-bold bg-[#CCFF00] text-black px-1.5 py-0.5 rounded border border-black">
-                      INSTANT
-                    </span>
-                  </div>
-
-                  {qualities.map((q) => {
-                    const isSelected = currentQuality === q || (q.startsWith('Auto') && currentQuality.startsWith('Auto'));
-                    return (
-                      <button
-                        key={q}
-                        onClick={() => {
-                          onQualityChange(q);
-                          setShowQualityMenu(false);
-                        }}
-                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left font-bold cursor-pointer transition-colors ${
-                          isSelected
-                            ? 'bg-[#CCFF00] text-black shadow-[1.5px_1.5px_0px_#000]'
-                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                        }`}
-                      >
-                        <span className="font-mono text-xs">{q}</span>
-                        {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Settings / Speed / Quality Menu */}
           <div className="relative">
             <button
               onClick={() => {
                 setShowSettingsMenu(!showSettingsMenu);
                 setShowSubtitlesMenu(false);
-                setShowQualityMenu(false);
               }}
               className="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
               title="Playback Settings"
@@ -715,32 +546,6 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                     ))}
                   </div>
                 </div>
-
-                {/* Quality Section (HLS) */}
-                {qualities.length > 0 && onQualityChange && (
-                  <div className="border-t border-white/10 pt-2">
-                    <span className="text-[10px] font-mono uppercase font-black text-slate-400 block mb-1.5">
-                      Quality
-                    </span>
-                    <div className="flex flex-col gap-1 max-h-32 overflow-y-auto">
-                      {qualities.map((q) => (
-                        <button
-                          key={q}
-                          onClick={() => {
-                            onQualityChange(q);
-                            setShowSettingsMenu(false);
-                          }}
-                          className={`flex items-center justify-between px-2 py-1 rounded text-left font-bold cursor-pointer ${
-                            currentQuality === q ? 'bg-[#C4B5FD] text-black' : 'text-slate-300 hover:bg-white/10'
-                          }`}
-                        >
-                          <span>{q}</span>
-                          {currentQuality === q && <Check className="w-3.5 h-3.5" />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
           </div>

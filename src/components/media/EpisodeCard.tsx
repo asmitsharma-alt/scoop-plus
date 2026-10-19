@@ -20,9 +20,9 @@ export const EpisodeCard: React.FC<EpisodeCardProps> = ({
     franchise.id === 'doraemon_movies'
   );
 
-  const backdropUrl = getTmdbImageUrl(episode.backdropUrl || franchise.backdropPath, 'w780');
+  const backdropUrl = getTmdbImageUrl(episode.backdropUrl || episode.backdropPath || episode.backdrop || franchise.backdropPath, 'w780');
   const posterUrl = getTmdbImageUrl(
-    episode.posterUrl || episode.poster || franchise.posterPath || franchise.backdropPath, 
+    episode.posterUrl || episode.posterPath || episode.poster || franchise.posterPath || franchise.backdropPath, 
     'w500'
   );
 

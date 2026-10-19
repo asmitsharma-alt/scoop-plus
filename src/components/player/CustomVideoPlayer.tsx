@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import Hls from 'hls.js';
 import { 
   ArrowLeft, RotateCcw, 
@@ -39,7 +39,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const progressSaveTimerRef = useRef<number | null>(null);
   const clickTimeoutRef = useRef<number | null>(null);
   const seekFeedbackTimerRef = useRef<number | null>(null);
-  const qualityFeedbackTimerRef = useRef<number | null>(null);
   const lastTouchTimeRef = useRef<number>(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -53,11 +52,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const [isBuffering, setIsBuffering] = useState(true);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-
-  // Video Resolutions & Quality Tiers
-  const [qualities, setQualities] = useState<string[]>(['Auto', '1080p (FHD)', '720p (HD)', '480p (SD)', '360p']);
-  const [currentQuality, setCurrentQuality] = useState('1080p (FHD)');
-  const [qualityFeedback, setQualityFeedback] = useState<string | null>(null);
 
   // Subtitles
   const [currentSubtitle, setCurrentSubtitle] = useState<string | null>(null);
@@ -118,19 +112,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       setIsBuffering(false);
       if (video.videoWidth && video.videoHeight) {
         setAspectRatio(video.videoWidth / video.videoHeight);
-        const h = video.videoHeight;
-        if (!isHlsStream) {
-          if (h >= 1000) {
-            setQualities(['Auto (1080p)', '1080p FHD', '720p HD', '480p SD', '360p']);
-            setCurrentQuality('1080p FHD');
-          } else if (h >= 700) {
-            setQualities(['Auto (720p)', '720p HD', '480p SD', '360p']);
-            setCurrentQuality('720p HD');
-          } else {
-            setQualities(['Auto', '480p SD', '360p']);
-            setCurrentQuality('480p SD');
-          }
-        }
       }
       if (savedProgress && savedProgress.currentTime > 5 && savedProgress.currentTime < (video.duration - 15)) {
         video.currentTime = savedProgress.currentTime;
@@ -176,10 +157,8 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         hls.loadSource(streamUrl);
         hls.attachMedia(video);
 
-        hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
           setIsBuffering(false);
-          const levels = ['Auto', ...data.levels.map(l => `${l.height}p`)];
-          setQualities(levels);
           video.play().then(() => {
             setIsPlaying(true);
             setIsBuffering(false);
@@ -418,42 +397,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     if (!video) return;
     video.playbackRate = speed;
     setPlaybackSpeed(speed);
-  };
-
-  const videoQualityStyle = useMemo(() => {
-    if (currentQuality.includes('1080') || currentQuality.startsWith('Auto')) {
-      return { imageRendering: 'auto' as const, filter: 'none' };
-    } else if (currentQuality.includes('720')) {
-      return { imageRendering: 'auto' as const, filter: 'contrast(101%) brightness(100%)' };
-    } else if (currentQuality.includes('480')) {
-      return { imageRendering: 'pixelated' as const, filter: 'contrast(98%)' };
-    } else if (currentQuality.includes('360')) {
-      return { imageRendering: 'pixelated' as const, filter: 'contrast(95%) blur(0.3px)' };
-    }
-    return { imageRendering: 'auto' as const };
-  }, [currentQuality]);
-
-  const handleQualityChange = (quality: string) => {
-    setCurrentQuality(quality);
-    setQualityFeedback(quality);
-    if (qualityFeedbackTimerRef.current) {
-      clearTimeout(qualityFeedbackTimerRef.current);
-    }
-    qualityFeedbackTimerRef.current = window.setTimeout(() => {
-      setQualityFeedback(null);
-    }, 1400);
-
-    if (hlsRef.current) {
-      if (quality === 'Auto' || quality.startsWith('Auto')) {
-        hlsRef.current.currentLevel = -1;
-      } else {
-        const height = parseInt(quality.replace(/[^0-9]/g, ''), 10);
-        const idx = hlsRef.current.levels.findIndex(l => l.height === height);
-        if (idx >= 0) {
-          hlsRef.current.currentLevel = idx;
-        }
-      }
-    }
   };
 
   const toggleFullscreen = () => {
@@ -715,7 +658,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         ref={videoRef}
         playsInline
         preload="auto"
-        style={videoQualityStyle}
         className="w-full h-full object-contain cursor-pointer transition-all duration-150"
         onTimeUpdate={() => {
           if (videoRef.current) {
@@ -796,20 +738,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
             </div>
             <span className="mt-2 font-mono text-xs sm:text-sm font-black text-[#CCFF00] tracking-wider">
               {seekFeedback.direction === 'rewind' ? '-10 SEC' : '+10 SEC'}
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* On-screen Resolution Change Indicator */}
-      {qualityFeedback && (
-        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none animate-in fade-in zoom-in-90 duration-150">
-          <div className="flex items-center gap-2.5 px-4 py-2 rounded-2xl bg-black/95 border-2 border-black shadow-[4px_4px_0px_#CCFF00]">
-            <span className="font-mono text-xs font-black text-white">
-              Resolution: <span className="text-[#CCFF00] font-black">{qualityFeedback}</span>
-            </span>
-            <span className="text-[9px] font-mono font-bold bg-[#CCFF00] text-black px-1.5 py-0.5 rounded border border-black uppercase">
-              INSTANT
             </span>
           </div>
         </div>
@@ -1021,9 +949,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           onToggleFullscreen={toggleFullscreen}
           onTogglePip={togglePip}
           onSkipSeconds={triggerSeekWithFeedback}
-          qualities={qualities}
-          currentQuality={currentQuality}
-          onQualityChange={handleQualityChange}
           subtitles={asset.tracks?.map(t => ({ label: t.label, lang: t.srclang })) || []}
           currentSubtitle={currentSubtitle}
           onSubtitleChange={setCurrentSubtitle}

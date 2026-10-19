@@ -271,7 +271,7 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
                           {isMovie ? (
                             <div className="w-14 aspect-[2/3] rounded-xl overflow-hidden shrink-0 border-2 border-black bg-slate-900 shadow-[1.5px_1.5px_0px_#000] relative">
                               <img
-                                src={getTmdbImageUrl(ep.posterUrl || ep.poster || franchise.posterPath, 'w300')}
+                                src={getTmdbImageUrl(ep.posterUrl || ep.posterPath || ep.poster || franchise.posterPath, 'w300')}
                                 alt={movieTitle}
                                 className="w-full h-full object-cover"
                                 loading="lazy"

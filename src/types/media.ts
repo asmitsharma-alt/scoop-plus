@@ -79,8 +79,10 @@ export interface CatalogEpisode {
   isMovie: boolean;
   posterUrl?: string;
   poster?: string;
+  posterPath?: string;
   backdropUrl?: string;
   backdrop?: string;
+  backdropPath?: string;
   year?: number;
   overview?: string;
   rating?: number;
