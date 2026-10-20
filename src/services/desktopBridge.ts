@@ -183,9 +183,6 @@ export const desktopPlayer = {
   toggleFullscreen: (fullscreen?: boolean) => {
     const bridge = (window as any).AndroidBridge;
     if (bridge) {
-      if (typeof bridge.setOrientation === 'function') {
-        bridge.setOrientation(fullscreen ? 'landscape' : 'portrait');
-      }
       if (typeof bridge.setImmersive === 'function') {
         bridge.setImmersive(Boolean(fullscreen));
       }

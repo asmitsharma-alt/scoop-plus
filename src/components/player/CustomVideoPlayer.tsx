@@ -338,6 +338,21 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       }
     });
 
+    document.documentElement.classList.add('has-native-player');
+    document.body.classList.add('has-native-player');
+
+    return () => {
+      document.documentElement.classList.remove('has-native-player');
+      document.body.classList.remove('has-native-player');
+      unsubscribe();
+      desktopPlayer.stop();
+    };
+  }, [isDesktop, activeSource?.url, asset.id, autoPlayNext, hasNextEpisode, onNextEpisode]);
+
+  // Synchronize native player surface bounds with React DOM container
+  useEffect(() => {
+    if (!isDesktop || !containerRef.current) return;
+
     const updateNativeBounds = () => {
       if (!isDesktop || !containerRef.current) return;
       if (isFullscreen) {
@@ -364,20 +379,13 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     window.addEventListener('resize', updateNativeBounds);
     window.addEventListener('scroll', updateNativeBounds, { passive: true });
 
-    document.documentElement.classList.add('has-native-player');
-    document.body.classList.add('has-native-player');
-
     return () => {
       cancelAnimationFrame(rafId);
       clearTimeout(tmrId);
-      document.documentElement.classList.remove('has-native-player');
-      document.body.classList.remove('has-native-player');
       window.removeEventListener('resize', updateNativeBounds);
       window.removeEventListener('scroll', updateNativeBounds);
-      unsubscribe();
-      desktopPlayer.stop();
     };
-  }, [isDesktop, activeSource?.url, asset.id, autoPlayNext, hasNextEpisode, onNextEpisode, isFullscreen]);
+  }, [isDesktop, isFullscreen]);
 
   // 1. Initialize Player & Stream (Web fallback for standard browsers)
   useEffect(() => {
@@ -991,9 +999,10 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   };
 
   const toggleFullscreen = () => {
+    desktopPlayer.triggerHaptic();
+    const nextFs = !isFullscreen;
+    setIsFullscreen(nextFs);
     if (isDesktop) {
-      const nextFs = !isFullscreen;
-      setIsFullscreen(nextFs);
       desktopPlayer.toggleFullscreen(nextFs);
       return;
     }
