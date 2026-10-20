@@ -5,34 +5,31 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.Text
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.scoopplus.app.ui.components.BrutalBadge
-import com.scoopplus.app.ui.components.BrutalButton
-import com.scoopplus.app.ui.components.BrutalCard
-import com.scoopplus.app.ui.components.BrutalChip
-import com.scoopplus.app.ui.theme.CyberGold
-import com.scoopplus.app.ui.theme.LaserRed
-import com.scoopplus.app.ui.theme.NeonLime
-import com.scoopplus.app.ui.theme.NeonMint
-import com.scoopplus.app.ui.theme.PastelLilac
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.scoopplus.app.ui.browse.BrowseScreen
+import com.scoopplus.app.ui.browse.BrowseViewModel
+import com.scoopplus.app.ui.components.BrutalBottomBar
+import com.scoopplus.app.ui.home.HomeScreen
+import com.scoopplus.app.ui.home.HomeViewModel
+import com.scoopplus.app.ui.navigation.Screen
+import com.scoopplus.app.ui.search.SearchScreen
+import com.scoopplus.app.ui.search.SearchViewModel
 import com.scoopplus.app.ui.theme.ScoopTheme
+import com.scoopplus.app.ui.watchlist.WatchlistScreen
+import com.scoopplus.app.ui.watchlist.WatchlistViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -42,91 +39,103 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ScoopTheme {
-                BrutalScaffoldPreview()
+                MainAppScaffold()
             }
         }
     }
 }
 
 @Composable
-fun BrutalScaffoldPreview() {
-    var selectedChip by remember { mutableStateOf(0) }
+fun MainAppScaffold() {
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ScoopTheme.colors.background)
-            .systemBarsPadding()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text(
-            text = "SCOOP+ NEODRIVE",
-            style = ScoopTheme.typography.displayMedium,
-            color = ScoopTheme.colors.primary
-        )
+    val isPlayerRoute = currentRoute?.startsWith("player/") == true
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            BrutalBadge(text = "23 SEASONS", backgroundColor = NeonLime)
-            BrutalBadge(text = "HINDI DUB", backgroundColor = CyberGold)
-            BrutalBadge(text = "1080P", backgroundColor = NeonMint)
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        bottomBar = {
+            if (!isPlayerRoute) {
+                BrutalBottomBar(
+                    currentRoute = currentRoute,
+                    onNavigate = { screen ->
+                        navController.navigate(screen.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
+            }
         }
-
-        BrutalCard(
-            modifier = Modifier.fillMaxWidth(),
-            backgroundColor = ScoopTheme.colors.card
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ScoopTheme.colors.background)
+                .padding(bottom = if (isPlayerRoute) 0.dp else innerPadding.calculateBottomPadding())
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(
-                    text = "CYBERPUNK ANIME OTT",
-                    style = ScoopTheme.typography.titleMedium,
-                    color = ScoopTheme.colors.textPrimary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Pure Jetpack Compose & Media3 ExoPlayer architecture.",
-                    style = ScoopTheme.typography.bodyMedium,
-                    color = ScoopTheme.colors.textSecondary
-                )
-            }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("ALL", "POKÉMON", "DORAEMON", "SHINCHAN").forEachIndexed { index, label ->
-                BrutalChip(
-                    text = label,
-                    selected = selectedChip == index,
-                    onClick = { selectedChip = index }
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            BrutalButton(
-                onClick = {},
-                modifier = Modifier.weight(1f),
-                backgroundColor = NeonLime
+            NavHost(
+                navController = navController,
+                startDestination = Screen.Home.route,
+                modifier = Modifier.fillMaxSize()
             ) {
-                Text(text = "PLAY EPISODE")
-            }
-            BrutalButton(
-                onClick = {},
-                modifier = Modifier.weight(1f),
-                backgroundColor = PastelLilac
-            ) {
-                Text(text = "+ WATCHLIST")
+                composable(Screen.Home.route) {
+                    val viewModel = hiltViewModel<HomeViewModel>()
+                    HomeScreen(
+                        viewModel = viewModel,
+                        onPlayEpisode = { episodeId ->
+                            navController.navigate(Screen.Player.createRoute(episodeId))
+                        }
+                    )
+                }
+
+                composable(Screen.Browse.route) {
+                    val viewModel = hiltViewModel<BrowseViewModel>()
+                    BrowseScreen(
+                        viewModel = viewModel,
+                        onPlayEpisode = { episodeId ->
+                            navController.navigate(Screen.Player.createRoute(episodeId))
+                        }
+                    )
+                }
+
+                composable(Screen.Search.route) {
+                    val viewModel = hiltViewModel<SearchViewModel>()
+                    SearchScreen(
+                        viewModel = viewModel,
+                        onPlayEpisode = { episodeId ->
+                            navController.navigate(Screen.Player.createRoute(episodeId))
+                        }
+                    )
+                }
+
+                composable(Screen.MyList.route) {
+                    val viewModel = hiltViewModel<WatchlistViewModel>()
+                    WatchlistScreen(
+                        viewModel = viewModel,
+                        onPlayEpisode = { episodeId ->
+                            navController.navigate(Screen.Player.createRoute(episodeId))
+                        },
+                        onBrowseCatalog = {
+                            navController.navigate(Screen.Browse.route)
+                        }
+                    )
+                }
+
+                composable(Screen.Player.route) { backStackEntry ->
+                    val episodeId = backStackEntry.arguments?.getString("episodeId").orEmpty()
+                    // Player spike / screen placeholder (implemented next in Deliverable 3)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(ScoopTheme.colors.background)
+                    )
+                }
             }
         }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun PreviewBrutalSystem() {
-    ScoopTheme {
-        BrutalScaffoldPreview()
     }
 }
