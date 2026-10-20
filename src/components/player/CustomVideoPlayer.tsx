@@ -51,6 +51,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const clickTimeoutRef = useRef<number | null>(null);
   const seekFeedbackTimerRef = useRef<number | null>(null);
   const lastTouchTimeRef = useRef<number>(0);
+  const lastTogglePlayTimeRef = useRef<number>(0);
   // Hidden audio element for Hindi audio track (used when video has eac3/unsupported Track 0)
   const audioRef = useRef<HTMLAudioElement>(null);
 
@@ -136,6 +137,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     }
     return [];
   }, [asset.hindiAudioUrl]);
+
+  // Synchronize audio track selection when asset changes
+  useEffect(() => {
+    setSelectedAudioTrack(asset.hindiAudioUrl ? 1 : 0);
+  }, [asset.id, asset.hindiAudioUrl]);
 
   // Current active audio stream URL (Hindi external track or null)
   const activeAudioUrl = asset.hindiAudioUrl || null;
@@ -469,23 +475,20 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     } else {
       // Direct MP4
       video.src = streamUrl;
+      video.muted = isExternalAudioActive || isMuted;
+      video.volume = volume;
+
       if (isExternalAudioActive) {
-        // Attempt immediate playback while gracefully falling back to Play button if browser autoplay blocks sound
-        const vPromise = video.play();
-        const aPromise = audioRef.current?.play();
-        if (vPromise && typeof vPromise.then === 'function') {
-          vPromise.then(() => {
-            setIsPlaying(true);
-            setIsBuffering(false);
-          }).catch(() => {
-            // Autoplay deferred by browser policy - user can click big center play button
-            setIsPlaying(false);
-            setIsBuffering(false);
-          });
+        // When external audio is required, avoid detached muted autoplay.
+        // Show center play button so user click cleanly initiates synchronized audio & video.
+        video.pause();
+        if (audioRef.current) {
+          audioRef.current.pause();
+          audioRef.current.volume = volume;
+          audioRef.current.muted = isMuted;
         }
-        if (aPromise) {
-          aPromise.catch(() => {});
-        }
+        setIsPlaying(false);
+        setIsBuffering(false);
       } else {
         video.play().then(() => {
           setIsPlaying(true);
@@ -554,6 +557,15 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     audio.playbackRate = playbackSpeed;
   }, [volume, isMuted, playbackSpeed, isExternalAudioActive]);
 
+  // 2c. Explicitly synchronize video element volume and muted state
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.muted = isExternalAudioActive || isMuted;
+    video.volume = volume;
+  }, [volume, isMuted, isExternalAudioActive]);
+
   // 3. User Inactivity Controls Auto-Hide (3.5s inactivity timer)
   const resetControlsTimeout = useCallback(() => {
     if (controlsTimerRef.current) {
@@ -585,31 +597,47 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
   // Playback Control Handlers
   const togglePlay = () => {
+    lastTogglePlayTimeRef.current = Date.now();
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video) return;
 
     if (video.paused) {
-      // 1. Synchronously trigger both streams inside the user click stack so user activation is preserved
-      const vPromise = video.play();
-      let aPromise: Promise<void> | null = null;
-      if (audio && isExternalAudioActive) {
-        if (audio.readyState >= 1) {
+      if (isExternalAudioActive && audio) {
+        video.muted = true;
+        audio.muted = isMuted;
+        audio.volume = volume;
+        audio.playbackRate = playbackSpeed;
+        if (Math.abs(audio.currentTime - video.currentTime) > 0.15) {
           audio.currentTime = video.currentTime;
         }
-        aPromise = audio.play();
-      }
 
-      vPromise.then(() => {
-        setIsPlaying(true);
-      }).catch((err) => {
-        console.warn('Video play deferred/interrupted:', err);
-        setIsPlaying(false);
-      });
+        const aPromise = audio.play();
+        const vPromise = video.play();
 
-      if (aPromise) {
-        aPromise.catch((err) => {
-          console.warn('External audio play error:', err);
+        vPromise.then(() => {
+          setIsPlaying(true);
+        }).catch((err) => {
+          console.warn('Video play deferred/interrupted:', err);
+          setIsPlaying(false);
+        });
+
+        if (aPromise) {
+          aPromise.catch((err) => {
+            console.warn('External audio play blocked/error:', err);
+            // If external audio is blocked or failed, unmute video immediately so sound plays
+            video.muted = isMuted;
+            video.volume = volume;
+          });
+        }
+      } else {
+        video.muted = isMuted;
+        video.volume = volume;
+        video.play().then(() => {
+          setIsPlaying(true);
+        }).catch((err) => {
+          console.warn('Video play deferred/interrupted:', err);
+          setIsPlaying(false);
         });
       }
     } else {
@@ -668,6 +696,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   // Single-Click (Play/Pause on desktop) vs Double-Click (Toggle Fullscreen) separation
   const handleVideoClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+
+    // Ignore click immediately after toggling play (e.g. from overlay button dismissal)
+    if (Date.now() - lastTogglePlayTimeRef.current < 400) {
+      return;
+    }
 
     // Ignore synthetic mouse click following a recent touch event
     if (Date.now() - lastTouchTimeRef.current < 600) {
@@ -1163,6 +1196,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           onError={() => {
             // External audio stream unavailable, fallback to embedded video audio track
             console.warn('[Audio Engine] External audio stream error, falling back to embedded video audio track');
+            setSelectedAudioTrack(0);
             const video = videoRef.current;
             if (video) {
               video.muted = isMuted;
