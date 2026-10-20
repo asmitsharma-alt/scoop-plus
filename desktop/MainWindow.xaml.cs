@@ -27,7 +27,6 @@ namespace ScoopPlus
         private MediaPlayer? _mediaPlayer;
         private bool _isFullscreen = false;
         private WindowState _savedWindowState = WindowState.Normal;
-        private WindowStyle _savedWindowStyle = WindowStyle.SingleBorderWindow;
         private double _pendingSeekTime = -1;
 
         public MainWindow()
@@ -35,6 +34,42 @@ namespace ScoopPlus
             InitializeComponent();
             Loaded += MainWindow_Loaded;
             Closing += MainWindow_Closing;
+            StateChanged += MainWindow_StateChanged;
+        }
+
+        private void MainWindow_StateChanged(object? sender, EventArgs e)
+        {
+            if (_isFullscreen) return;
+
+            if (WindowState == WindowState.Maximized)
+            {
+                BtnMaximize.Visibility = Visibility.Collapsed;
+                BtnRestore.Visibility = Visibility.Visible;
+                WindowBorder.BorderThickness = new Thickness(0);
+                RootGrid.Margin = new Thickness(7);
+            }
+            else if (WindowState == WindowState.Normal)
+            {
+                BtnMaximize.Visibility = Visibility.Visible;
+                BtnRestore.Visibility = Visibility.Collapsed;
+                WindowBorder.BorderThickness = new Thickness(1);
+                RootGrid.Margin = new Thickness(0);
+            }
+        }
+
+        private void BtnMinimize_Click(object sender, RoutedEventArgs e)
+        {
+            WindowState = WindowState.Minimized;
+        }
+
+        private void BtnMaximize_Click(object sender, RoutedEventArgs e)
+        {
+            WindowState = (WindowState == WindowState.Maximized) ? WindowState.Normal : WindowState.Maximized;
+        }
+
+        private void BtnClose_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
         }
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -308,6 +343,14 @@ namespace ScoopPlus
                         WindowState = WindowState.Minimized;
                         break;
 
+                    case "MAXIMIZE":
+                        WindowState = (WindowState == WindowState.Maximized) ? WindowState.Normal : WindowState.Maximized;
+                        break;
+
+                    case "RESTORE":
+                        WindowState = WindowState.Normal;
+                        break;
+
                     case "CLOSE":
                         Close();
                         break;
@@ -324,15 +367,17 @@ namespace ScoopPlus
             if (enable && !_isFullscreen)
             {
                 _savedWindowState = WindowState;
-                _savedWindowStyle = WindowStyle;
-                WindowStyle = WindowStyle.None;
+                CustomTitleBar.Visibility = Visibility.Collapsed;
+                WindowBorder.BorderThickness = new Thickness(0);
+                RootGrid.Margin = new Thickness(0);
                 WindowState = WindowState.Maximized;
                 _isFullscreen = true;
             }
             else if (!enable && _isFullscreen)
             {
-                WindowStyle = _savedWindowStyle;
+                CustomTitleBar.Visibility = Visibility.Visible;
                 WindowState = _savedWindowState;
+                MainWindow_StateChanged(null, EventArgs.Empty);
                 _isFullscreen = false;
             }
 
