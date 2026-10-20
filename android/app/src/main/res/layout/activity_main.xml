@@ -3,13 +3,20 @@
     android:id="@+id/mainContainer"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/background_dark">
+    android:background="@color/black">
+
+    <!-- Native LibVLC Hardware-Accelerated Video Surface with Multi-Audio Engine -->
+    <org.videolan.libvlc.util.VLCVideoLayout
+        android:id="@+id/vlcVideoLayout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
 
     <WebView
         android:id="@+id/webView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/background_dark" />
+        android:background="@android:color/transparent" />
 
     <!-- Container for HTML5 Fullscreen Video (WebChromeClient custom view) -->
     <FrameLayout

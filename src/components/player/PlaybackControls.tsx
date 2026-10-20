@@ -165,6 +165,26 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
               )}
             </button>
 
+            {/* Audio Track Selector Button (Mobile) */}
+            {audioTracks && audioTracks.length > 1 && (
+              <button
+                onClick={() => {
+                  setShowAudioMenu(!showAudioMenu);
+                  setShowSettingsMenu(false);
+                  setShowSubtitlesMenu(false);
+                }}
+                className={`w-8 h-8 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${
+                  showAudioMenu
+                    ? 'bg-[#CCFF00] text-black border-black shadow-[1.5px_1.5px_0px_#000]'
+                    : 'bg-black/60 text-slate-300 border-white/10 active:bg-white/20'
+                }`}
+                title="Audio Language"
+                aria-label="Audio Language"
+              >
+                <Languages className="w-4 h-4" />
+              </button>
+            )}
+
             {/* Subtitles Button */}
             {subtitles.length > 0 && (
               <button
@@ -314,8 +334,36 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
       </div>
 
       {/* Mobile Popups (anchored safely above mobile controls) */}
+      {showAudioMenu && audioTracks && audioTracks.length > 0 && (
+        <div className="md:hidden absolute bottom-16 right-2 max-w-[calc(100vw-24px)] w-52 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-2 flex flex-col gap-1 z-50 text-xs animate-in zoom-in-95 duration-150">
+          <span className="text-[10px] font-mono uppercase font-black text-slate-400 px-2 py-1">
+            Audio Language
+          </span>
+          {audioTracks.map((trk) => (
+            <button
+              key={trk.index}
+              onClick={() => {
+                onAudioTrackChange?.(trk.index);
+                setShowAudioMenu(false);
+              }}
+              className={`flex items-center justify-between px-3 py-2 rounded-xl text-left font-bold cursor-pointer transition-colors ${
+                currentAudioTrack === trk.index
+                  ? 'bg-[#CCFF00] text-black font-black'
+                  : 'bg-slate-800/80 text-slate-300 active:bg-slate-700'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Languages className="w-3.5 h-3.5" />
+                <span>{trk.label}</span>
+              </span>
+              {currentAudioTrack === trk.index && <Check className="w-4 h-4 text-black" />}
+            </button>
+          ))}
+        </div>
+      )}
+
       {showSubtitlesMenu && (
-        <div className="md:hidden absolute bottom-24 right-3 max-w-[calc(100vw-24px)] w-52 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-3 flex flex-col gap-1.5 z-50 text-xs">
+        <div className="md:hidden absolute bottom-16 right-2 max-w-[calc(100vw-24px)] max-h-[160px] overflow-y-auto w-52 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-2 flex flex-col gap-1 z-50 text-xs">
           <span className="text-[10px] font-mono uppercase font-black text-slate-400 px-2 py-1">
             Subtitles
           </span>
@@ -324,7 +372,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
               onSubtitleChange?.(null);
               setShowSubtitlesMenu(false);
             }}
-            className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-left font-bold cursor-pointer ${
+            className={`flex items-center justify-between px-3 py-2 rounded-xl text-left font-bold cursor-pointer ${
               currentSubtitle === null ? 'bg-[#CCFF00] text-black' : 'text-slate-300 active:bg-white/10'
             }`}
           >
@@ -338,7 +386,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                 onSubtitleChange?.(sub.lang);
                 setShowSubtitlesMenu(false);
               }}
-              className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-left font-bold cursor-pointer ${
+              className={`flex items-center justify-between px-3 py-2 rounded-xl text-left font-bold cursor-pointer ${
                 currentSubtitle === sub.lang ? 'bg-[#CCFF00] text-black' : 'text-slate-300 active:bg-white/10'
               }`}
             >
@@ -350,7 +398,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
       )}
 
       {showSettingsMenu && (
-        <div className="md:hidden absolute bottom-24 right-3 max-w-[calc(100vw-24px)] w-64 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-3.5 flex flex-col gap-3 z-50 text-xs animate-in zoom-in-95 duration-150">
+        <div className="md:hidden absolute bottom-16 right-2 max-w-[calc(100vw-24px)] max-h-[175px] overflow-y-auto w-60 bg-[#141824] border-2 border-black rounded-2xl shadow-[4px_4px_0px_#000] p-3 flex flex-col gap-2.5 z-50 text-xs animate-in zoom-in-95 duration-150">
           {/* Speed Section */}
           <div>
             <span className="text-[10px] font-mono uppercase font-black text-slate-400 block mb-2">

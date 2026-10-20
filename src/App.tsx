@@ -18,6 +18,7 @@ import { getPlayableAssetForTitle } from './data/mediaCatalog';
 
 // UI & Layout Components
 import { DesktopTitleBar } from './components/desktop/DesktopTitleBar';
+import { isDesktopApp, desktopPlayer } from './services/desktopBridge';
 import { Navbar, NavRoute } from './components/layout/Navbar';
 import { MobileNav } from './components/layout/MobileNav';
 import { Footer } from './components/layout/Footer';
@@ -266,23 +267,59 @@ export default function App() {
   const bheemFranchise = franchises.find(f => f.id === 'chhotabheem') || franchises[0];
 
   return (
-    <div className="min-h-screen bg-[#0a0b0f] text-slate-100 flex flex-col font-sans selection:bg-[#CCFF00] selection:text-black">
-      {/* Desktop Native Title Bar for Tauri Frameless Mode */}
-      <DesktopTitleBar />
-      
-      {/* Primary Top Navigation Bar */}
-      <Navbar
-        currentRoute={currentRoute}
-        onRouteChange={(route) => {
-          setCurrentRoute(route);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        watchlistCount={watchlist.length}
-        onOpenSearch={() => setIsSearchOpen(true)}
-      />
+    <div className={`min-h-screen ${activePlayerAsset && isDesktopApp() ? 'bg-transparent' : 'bg-[#0a0b0f]'} text-slate-100 flex flex-col font-sans selection:bg-[#CCFF00] selection:text-black`}>
+      {activePlayerAsset ? (
+        <div className={`fixed inset-0 z-50 overflow-y-auto ${isDesktopApp() ? 'bg-transparent' : 'bg-[#07090e]'} flex flex-col`}>
+          <DesktopTitleBar />
+          <div className="flex-1">
+            <WatchPage
+              asset={activePlayerAsset}
+              franchise={currentWatchFranchise}
+              allFranchises={franchises}
+              onBack={() => {
+                desktopPlayer.toggleFullscreen(false);
+                desktopPlayer.stop();
+                setActivePlayerAsset(null);
+                setContinueWatching(StorageService.getContinueWatchingList());
+              }}
+              onPlayEpisode={handlePlayEpisode}
+              onSelectFranchise={(f) => {
+                const firstSeason = f.seasons[0];
+                if (firstSeason && firstSeason.episodes.length > 0) {
+                  handlePlayEpisode(f, firstSeason.episodes[0]);
+                } else {
+                  setSelectedFranchise(f);
+                  setActivePlayerAsset(null);
+                }
+              }}
+              isInWatchlist={watchlistIds.has(activePlayerAsset.tmdbId)}
+              onToggleWatchlist={() => {
+                if (currentWatchFranchise) {
+                  handleToggleWatchlistFranchise(currentWatchFranchise);
+                }
+              }}
+              onShowToast={showToast}
+            />
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Desktop Native Title Bar for Tauri Frameless Mode */}
+          <DesktopTitleBar />
+          
+          {/* Primary Top Navigation Bar */}
+          <Navbar
+            currentRoute={currentRoute}
+            onRouteChange={(route) => {
+              setCurrentRoute(route);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            watchlistCount={watchlist.length}
+            onOpenSearch={() => setIsSearchOpen(true)}
+          />
 
-      {/* Main Content Router */}
-      <main className="flex-1 w-full pb-16">
+          {/* Main Content Router */}
+          <main className="flex-1 w-full pb-16">
         
         {/* ─── ROUTE 1: HOME PAGE (JSON CATALOG EXCLUSIVE) ───────────────────────── */}
         {currentRoute === 'home' && (
@@ -662,40 +699,7 @@ export default function App() {
         trailerKey={trailerModal.key}
         item={trailerModal.item}
       />
-
-      {/* Dedicated Watch Page Experience */}
-      {activePlayerAsset && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#07090e] flex flex-col">
-          <DesktopTitleBar />
-          <div className="flex-1">
-            <WatchPage
-              asset={activePlayerAsset}
-              franchise={currentWatchFranchise}
-              allFranchises={franchises}
-              onBack={() => {
-                setActivePlayerAsset(null);
-                setContinueWatching(StorageService.getContinueWatchingList());
-              }}
-              onPlayEpisode={handlePlayEpisode}
-              onSelectFranchise={(f) => {
-                const firstSeason = f.seasons[0];
-                if (firstSeason && firstSeason.episodes.length > 0) {
-                  handlePlayEpisode(f, firstSeason.episodes[0]);
-                } else {
-                  setSelectedFranchise(f);
-                  setActivePlayerAsset(null);
-                }
-              }}
-              isInWatchlist={watchlistIds.has(activePlayerAsset.tmdbId)}
-              onToggleWatchlist={() => {
-                if (currentWatchFranchise) {
-                  handleToggleWatchlistFranchise(currentWatchFranchise);
-                }
-              }}
-              onShowToast={showToast}
-            />
-          </div>
-        </div>
+        </>
       )}
 
       {/* Global Notification Toasts */}

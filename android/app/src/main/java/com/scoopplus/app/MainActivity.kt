@@ -31,6 +31,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var assetLoader: WebViewAssetLoader
+    private lateinit var nativePlayer: NativeVlcPlayer
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var backPressedTime: Long = 0
@@ -40,6 +41,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        // Initialize LibVLC Native Player for high-performance in-app multi-audio decoding
+        nativePlayer = NativeVlcPlayer(this, binding.vlcVideoLayout, binding.webView)
 
         // Set status and navigation bar styling
         WindowCompat.setDecorFitsSystemWindows(window, true)
@@ -86,6 +90,8 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         binding.webView.apply {
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -100,10 +106,18 @@ class MainActivity : AppCompatActivity() {
                 userAgentString = "${settings.userAgentString} ScoopPlusApp/2.0.0"
             }
 
-            // Expose native Android bridge to React JavaScript
-            addJavascriptInterface(AndroidBridge(this@MainActivity), "AndroidBridge")
+            // Expose native Android bridge to React JavaScript with NativeVlcPlayer support
+            addJavascriptInterface(AndroidBridge(this@MainActivity, nativePlayer), "AndroidBridge")
 
             webViewClient = object : WebViewClient() {
+                override fun onReceivedSslError(
+                    view: WebView?,
+                    handler: android.webkit.SslErrorHandler?,
+                    error: android.net.http.SslError?
+                ) {
+                    handler?.proceed()
+                }
+
                 override fun shouldInterceptRequest(
                     view: WebView,
                     request: WebResourceRequest
@@ -220,6 +234,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        nativePlayer.release()
         binding.webView.destroy()
         super.onDestroy()
     }

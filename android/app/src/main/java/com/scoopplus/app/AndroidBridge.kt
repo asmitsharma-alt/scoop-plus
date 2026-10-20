@@ -1,7 +1,6 @@
 package com.scoopplus.app
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.net.Uri
@@ -11,22 +10,95 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-class AndroidBridge(private val activity: Activity) {
+class AndroidBridge(
+    private val activity: Activity,
+    private val nativePlayer: NativeVlcPlayer? = null
+) {
 
     @JavascriptInterface
-    fun isAndroidApp(): Boolean {
-        return true
-    }
+    fun isAndroidApp(): Boolean = true
 
     @JavascriptInterface
-    fun getAppVersion(): String {
-        return "2.0.0"
-    }
+    fun hasNativeVlc(): Boolean = true
+
+    @JavascriptInterface
+    fun getAppVersion(): String = "2.0.0"
 
     @JavascriptInterface
     fun showToast(message: String) {
         activity.runOnUiThread {
             Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Native LibVLC Player In-App Multi-Audio Controls
+    @JavascriptInterface
+    fun play(url: String, title: String = "", startTimeSec: Float = 0f) {
+        activity.runOnUiThread {
+            nativePlayer?.play(url, title, startTimeSec)
+        }
+    }
+
+    @JavascriptInterface
+    fun pause() {
+        activity.runOnUiThread {
+            nativePlayer?.pause()
+        }
+    }
+
+    @JavascriptInterface
+    fun resume() {
+        activity.runOnUiThread {
+            nativePlayer?.resume()
+        }
+    }
+
+    @JavascriptInterface
+    fun seek(timeSec: Float) {
+        activity.runOnUiThread {
+            nativePlayer?.seek(timeSec)
+        }
+    }
+
+    @JavascriptInterface
+    fun setAudioTrack(trackId: Int) {
+        activity.runOnUiThread {
+            nativePlayer?.setAudioTrack(trackId)
+        }
+    }
+
+    @JavascriptInterface
+    fun queryTracks() {
+        activity.runOnUiThread {
+            nativePlayer?.queryTracks()
+        }
+    }
+
+    @JavascriptInterface
+    fun setVolume(volume: Int) {
+        activity.runOnUiThread {
+            nativePlayer?.setVolume(volume)
+        }
+    }
+
+    @JavascriptInterface
+    fun setRate(rate: Float) {
+        activity.runOnUiThread {
+            nativePlayer?.setRate(rate)
+        }
+    }
+
+    @JavascriptInterface
+    fun stop() {
+        activity.runOnUiThread {
+            nativePlayer?.stop()
+        }
+    }
+
+    @JavascriptInterface
+    fun setBounds(left: Int, top: Int, width: Int, height: Int) {
+        activity.runOnUiThread {
+            nativePlayer?.setBounds(left, top, width, height)
         }
     }
 
@@ -64,7 +136,7 @@ class AndroidBridge(private val activity: Activity) {
 
                 // Candidate video players in priority order
                 val knownPlayers = listOf(
-                    "org.videolan.vlc",                  // VLC for Android (Top Priority)
+                    "org.videolan.vlc",                  // VLC for Android
                     "com.mxtech.videoplayer.ad",         // MX Player Free
                     "com.mxtech.videoplayer.pro",        // MX Player Pro
                     "is.xyz.mpv",                        // mpv-android
@@ -75,13 +147,12 @@ class AndroidBridge(private val activity: Activity) {
                 var targetPackage: String? = null
 
                 for (pkg in knownPlayers) {
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndTypeAndNormalize(uri, "video/*")
-                        setPackage(pkg)
-                    }
-                    if (intent.resolveActivity(packageManager) != null) {
+                    try {
+                        packageManager.getPackageInfo(pkg, 0)
                         targetPackage = pkg
                         break
+                    } catch (_: Exception) {
+                        // Package not installed
                     }
                 }
 
@@ -95,15 +166,22 @@ class AndroidBridge(private val activity: Activity) {
                     }
                 }
 
-                if (targetPackage != null) {
-                    activity.startActivity(launchIntent)
-                } else {
-                    // Fallback to system app chooser
-                    val chooser = Intent.createChooser(launchIntent, "Open with Media Player")
-                    activity.startActivity(chooser)
-                }
+                activity.startActivity(launchIntent)
             } catch (e: Exception) {
-                Toast.makeText(activity, "Could not launch external player: ${e.message}", Toast.LENGTH_SHORT).show()
+                try {
+                    val chooser = Intent.createChooser(
+                        Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndTypeAndNormalize(Uri.parse(streamUrl.trim()), "video/*")
+                            putExtra("title", title)
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                        },
+                        "Play with"
+                    )
+                    chooser.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    activity.startActivity(chooser)
+                } catch (ex: Exception) {
+                    Toast.makeText(activity, "Could not open video: ${ex.message}", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }

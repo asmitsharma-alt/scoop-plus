@@ -265,6 +265,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         case 'TIME_UPDATE':
           if (typeof evt.currentTime === 'number') {
             setCurrentTime(evt.currentTime);
+            setIsBuffering(false);
           }
           if (typeof evt.duration === 'number' && evt.duration > 0) {
             setDuration(evt.duration);
@@ -273,11 +274,20 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
         case 'AUDIO_TRACKS':
           if (evt.tracks && evt.tracks.length > 0) {
-            const mapped = evt.tracks.map((t) => ({
-              index: t.id,
-              label: t.label,
-              language: t.label.toLowerCase().includes('hin') ? 'hin' : 'jpn'
-            }));
+            const mapped = evt.tracks.map((t) => {
+              const labelLower = (t.label || '').toLowerCase();
+              const isHindi = labelLower.includes('hin') || labelLower.includes('hindi') || t.id === 2;
+              const isJapanese = labelLower.includes('jpn') || labelLower.includes('japan') || t.id === 1;
+              return {
+                index: t.id,
+                label: isHindi 
+                  ? 'Hindi (Dub)' 
+                  : isJapanese 
+                    ? 'Japanese (Original)' 
+                    : t.label,
+                language: isHindi ? 'hin' : isJapanese ? 'jpn' : 'und'
+              };
+            });
             setDesktopTracks(mapped);
             if (typeof evt.currentTrack === 'number') {
               setSelectedAudioTrack(evt.currentTrack);
@@ -292,6 +302,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         case 'PLAYING':
           setIsPlaying(true);
           setIsBuffering(false);
+          desktopPlayer.queryTracks();
           break;
 
         case 'PAUSED':
@@ -322,11 +333,46 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       }
     });
 
+    const updateNativeBounds = () => {
+      if (!isDesktop || !containerRef.current) return;
+      if (isFullscreen) {
+        desktopPlayer.setBounds(0, 0, -1, -1);
+      } else {
+        const rect = containerRef.current.getBoundingClientRect();
+        if (rect.bottom <= 0 || rect.top >= window.innerHeight) {
+          desktopPlayer.setBounds(0, -9999, 1, 1);
+          return;
+        }
+        const dpr = window.devicePixelRatio || 1;
+        desktopPlayer.setBounds(
+          rect.left * dpr,
+          rect.top * dpr,
+          rect.width * dpr,
+          rect.height * dpr
+        );
+      }
+    };
+
+    updateNativeBounds();
+    const rafId = requestAnimationFrame(updateNativeBounds);
+    const tmrId = setTimeout(updateNativeBounds, 150);
+    window.addEventListener('resize', updateNativeBounds);
+    window.addEventListener('scroll', updateNativeBounds, { passive: true });
+
+    document.documentElement.classList.add('has-native-player');
+    document.body.classList.add('has-native-player');
+
     return () => {
+      cancelAnimationFrame(rafId);
+      clearTimeout(tmrId);
+      document.documentElement.classList.remove('has-native-player');
+      document.body.classList.remove('has-native-player');
+      window.removeEventListener('resize', updateNativeBounds);
+      window.removeEventListener('scroll', updateNativeBounds);
       unsubscribe();
       desktopPlayer.stop();
     };
-  }, [isDesktop, activeSource?.url, asset.id, autoPlayNext, hasNextEpisode, onNextEpisode]);
+  }, [isDesktop, activeSource?.url, asset.id, autoPlayNext, hasNextEpisode, onNextEpisode, isFullscreen]);
 
   // 1. Initialize Player & Stream (Web fallback for standard browsers)
   useEffect(() => {
@@ -665,6 +711,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     video.volume = volume;
   }, [volume, isMuted, isExternalAudioActive]);
 
+  const isMenuOpenRef = useRef(isMenuOpen);
+  isMenuOpenRef.current = isMenuOpen;
+
   // 3. User Inactivity Controls Auto-Hide (3.5s inactivity timer)
   const resetControlsTimeout = useCallback(() => {
     if (controlsTimerRef.current) {
@@ -672,11 +721,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     }
     setShowControls(true);
     controlsTimerRef.current = window.setTimeout(() => {
-      if (isPlaying && !isMenuOpen) {
+      if (isPlaying && !isMenuOpenRef.current) {
         setShowControls(false);
       }
     }, 3500);
-  }, [isPlaying, isMenuOpen]);
+  }, [isPlaying]);
 
   // Keep controls visible whenever a menu is open
   useEffect(() => {
@@ -938,7 +987,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
   const toggleFullscreen = () => {
     if (isDesktop) {
-      desktopPlayer.toggleFullscreen();
+      const nextFs = !isFullscreen;
+      setIsFullscreen(nextFs);
+      desktopPlayer.toggleFullscreen(nextFs);
       return;
     }
     if (!containerRef.current) return;
@@ -1118,7 +1169,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
               }
             : undefined
         }
-        className={`relative w-full overflow-hidden select-none transition-all duration-300 ${
+        className={`relative w-full ${isMenuOpen ? 'overflow-visible' : 'overflow-hidden'} select-none transition-all duration-300 ${
           isFullscreen
             ? 'fixed inset-0 z-50 bg-black flex items-center justify-center'
             : embedded
@@ -1186,7 +1237,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
             }
           : undefined
       }
-      className={`relative w-full overflow-hidden select-none transition-all duration-300 ${
+      className={`relative w-full ${isMenuOpen ? 'overflow-visible' : 'overflow-hidden'} select-none transition-all duration-300 ${
         isFullscreen
           ? `fixed inset-0 z-50 ${isDesktop ? 'bg-transparent' : 'bg-black'} flex items-center justify-center`
           : embedded
@@ -1313,7 +1364,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           src={activeAudioUrl}
           preload="auto"
           playsInline
-          crossOrigin="anonymous"
           className="hidden"
           onWaiting={() => {
             // If external audio stalls/buffers, temporarily pause video to prevent desync
@@ -1376,9 +1426,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-[#CCFF00] border-4 border-black shadow-[6px_6px_0px_#000] flex items-center justify-center text-black group-hover:scale-110 group-active:scale-95 transition-all">
             <Play className="w-10 h-10 sm:w-12 sm:h-12 fill-black translate-x-1" />
           </div>
-          {activeAudioUrl && (
+          {(activeAudioUrl || (isDesktop && desktopTracks.length > 0)) && (
             <div className="mt-4 px-4 py-1.5 rounded-xl bg-black/90 border-2 border-[#CCFF00] text-[#CCFF00] font-black text-xs tracking-wider uppercase shadow-[3px_3px_0px_#000] flex items-center gap-1.5">
-              <span>▶ Play in {selectedAudioTrack === 0 ? 'Japanese (Original)' : 'Hindi Dub'}</span>
+              <span>
+                ▶ Play in {desktopTracks.find(t => t.index === selectedAudioTrack)?.label || (selectedAudioTrack === 0 ? 'Japanese (Original)' : 'Hindi Dub')}
+              </span>
             </div>
           )}
         </button>
@@ -1573,10 +1625,10 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
               {asset.title}
             </h3>
           )}
-          {activeAudioUrl && (
+          {(activeAudioUrl || (isDesktop && desktopTracks.length > 0)) && (
             <div className="flex items-center gap-1.5 mt-1">
               <span className="text-[10px] font-mono bg-[#CCFF00] text-black px-1.5 py-0.5 rounded font-black border border-black shadow-[1px_1px_0px_#000]">
-                {selectedAudioTrack === 0 ? 'JAPANESE' : 'HINDI'}
+                {desktopTracks.find(t => t.index === selectedAudioTrack)?.label.toUpperCase() || (selectedAudioTrack === 0 ? 'JAPANESE' : 'HINDI')}
               </span>
             </div>
           )}
