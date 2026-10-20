@@ -307,7 +307,12 @@ namespace ScoopPlus
                         if (payload.trackId.HasValue)
                         {
                             _mediaPlayer.SetAudioTrack(payload.trackId.Value);
+                            BroadcastTrackDescriptions();
                         }
+                        break;
+
+                    case "QUERY_TRACKS":
+                        BroadcastTrackDescriptions();
                         break;
 
                     case "SET_SUBTITLE_TRACK":
