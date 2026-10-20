@@ -18,6 +18,11 @@
     max-width: 100vw;
   }
 
+  html.has-native-player, body.has-native-player {
+    background-color: transparent !important;
+    background: transparent !important;
+  }
+
   body {
     background-color: var(--color-bg);
     color: #f1f5f9;

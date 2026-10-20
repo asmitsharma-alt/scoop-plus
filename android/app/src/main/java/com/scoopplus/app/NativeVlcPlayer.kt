@@ -176,6 +176,30 @@ class NativeVlcPlayer(
         mediaPlayer?.rate = rate
     }
 
+    fun setScaleType(scaleType: String) {
+        try {
+            when (scaleType.uppercase()) {
+                "FILL" -> {
+                    mediaPlayer?.scale = 0f
+                    mediaPlayer?.aspectRatio = null
+                }
+                "16:9" -> {
+                    mediaPlayer?.aspectRatio = "16:9"
+                }
+                "4:3" -> {
+                    mediaPlayer?.aspectRatio = "4:3"
+                }
+                else -> {
+                    mediaPlayer?.scale = 0f
+                    mediaPlayer?.aspectRatio = null
+                }
+            }
+            Log.d("NativeVlcPlayer", "Set scale type: $scaleType")
+        } catch (e: Exception) {
+            Log.e("NativeVlcPlayer", "Failed to set scale type", e)
+        }
+    }
+
     fun setBounds(left: Int, top: Int, width: Int, height: Int) {
         videoLayout.post {
             val lp = videoLayout.layoutParams as? FrameLayout.LayoutParams ?: FrameLayout.LayoutParams(width, height)

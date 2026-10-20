@@ -93,7 +93,7 @@ async function getGoogleAccessToken(clientEmail: string, privateKeyPem: string):
   return cachedToken.token;
 }
 
-function buildStreamHeaders(originalHeaders: Headers, existingType: string | null): Headers {
+function buildStreamHeaders(originalHeaders: Headers, existingType: string | null, requestOrigin?: string | null): Headers {
   const headers = new Headers(originalHeaders);
 
   // Strip restrictive headers
@@ -103,9 +103,11 @@ function buildStreamHeaders(originalHeaders: Headers, existingType: string | nul
   headers.delete('cross-origin-opener-policy');
   headers.delete('cross-origin-resource-policy');
   headers.delete('x-frame-options');
+  headers.delete('access-control-allow-credentials');
 
   // Permissive CORS and streaming headers
-  headers.set('Access-Control-Allow-Origin', '*');
+  const origin = requestOrigin || '*';
+  headers.set('Access-Control-Allow-Origin', origin);
   headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   headers.set('Access-Control-Allow-Headers', 'Range, Content-Type, Accept-Encoding, Origin, User-Agent');
   headers.set('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type, Content-Disposition');
@@ -123,14 +125,15 @@ function buildStreamHeaders(originalHeaders: Headers, existingType: string | nul
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    const requestOrigin = request.headers.get('Origin');
 
     // 1. CORS Preflight
     if (request.method === 'OPTIONS') {
       return new Response(null, {
         headers: {
-          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Origin': requestOrigin || '*',
           'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-          'Access-Control-Allow-Headers': 'Range, Content-Type, Authorization, Accept-Encoding',
+          'Access-Control-Allow-Headers': 'Range, Content-Type, Authorization, Accept-Encoding, Origin, User-Agent',
           'Access-Control-Max-Age': '86400',
         },
       });
@@ -199,7 +202,7 @@ export default {
         return new Response(driveResponse.body, {
           status: driveResponse.status,
           statusText: driveResponse.statusText,
-          headers: buildStreamHeaders(driveResponse.headers, existingType),
+          headers: buildStreamHeaders(driveResponse.headers, existingType, requestOrigin),
         });
       }
 
@@ -229,7 +232,7 @@ export default {
             return new Response(apiResponse.body, {
               status: apiResponse.status,
               statusText: apiResponse.statusText,
-              headers: buildStreamHeaders(apiResponse.headers, apiResponse.headers.get('Content-Type')),
+              headers: buildStreamHeaders(apiResponse.headers, apiResponse.headers.get('Content-Type'), requestOrigin),
             });
           }
         } catch (authErr: any) {

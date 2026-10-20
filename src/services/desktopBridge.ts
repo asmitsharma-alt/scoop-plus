@@ -166,6 +166,20 @@ export const desktopPlayer = {
       bridge.setBounds(Math.round(left), Math.round(top), Math.round(width), Math.round(height));
     }
   },
+  setScaleType: (scaleType: string) => {
+    const bridge = (window as any).AndroidBridge;
+    if (bridge && typeof bridge.setScaleType === 'function') {
+      bridge.setScaleType(scaleType);
+    }
+  },
+  triggerHaptic: (type: string = 'light') => {
+    const bridge = (window as any).AndroidBridge;
+    if (bridge && typeof bridge.triggerHaptic === 'function') {
+      bridge.triggerHaptic(type);
+    } else if (typeof navigator !== 'undefined' && navigator.vibrate) {
+      try { navigator.vibrate(type === 'medium' ? 25 : 15); } catch {}
+    }
+  },
   toggleFullscreen: (fullscreen?: boolean) => {
     const bridge = (window as any).AndroidBridge;
     if (bridge) {

@@ -116,6 +116,7 @@ class AndroidBridge(
     @JavascriptInterface
     fun setImmersive(enabled: Boolean) {
         activity.runOnUiThread {
+            WindowCompat.setDecorFitsSystemWindows(activity.window, !enabled)
             val controller = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
             if (enabled) {
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -123,6 +124,25 @@ class AndroidBridge(
             } else {
                 controller.show(WindowInsetsCompat.Type.systemBars())
             }
+        }
+    }
+
+    @JavascriptInterface
+    fun setScaleType(scaleType: String) {
+        activity.runOnUiThread {
+            nativePlayer?.setScaleType(scaleType)
+        }
+    }
+
+    @JavascriptInterface
+    fun triggerHaptic(type: String = "light") {
+        activity.runOnUiThread {
+            try {
+                activity.window.decorView.performHapticFeedback(
+                    android.view.HapticFeedbackConstants.KEYBOARD_TAP,
+                    android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+                )
+            } catch (_: Exception) {}
         }
     }
 

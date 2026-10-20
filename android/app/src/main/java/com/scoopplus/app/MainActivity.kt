@@ -68,16 +68,24 @@ class MainActivity : AppCompatActivity() {
                 if (customView != null) {
                     // Exit fullscreen video
                     hideCustomView()
-                } else if (binding.webView.canGoBack()) {
-                    binding.webView.goBack()
                 } else {
-                    val currentTime = System.currentTimeMillis()
-                    if (currentTime - backPressedTime < 2000) {
-                        isEnabled = false
-                        onBackPressedDispatcher.onBackPressed()
-                    } else {
-                        backPressedTime = currentTime
-                        Toast.makeText(this@MainActivity, "Press back again to exit Scoop+", Toast.LENGTH_SHORT).show()
+                    binding.webView.evaluateJavascript("window.handleAndroidBack ? window.handleAndroidBack() : false") { result ->
+                        if (result != null && (result == "true" || result == "\"true\"")) {
+                            // Back was handled by in-app player or menu
+                            return@evaluateJavascript
+                        }
+                        if (binding.webView.canGoBack()) {
+                            binding.webView.goBack()
+                        } else {
+                            val currentTime = System.currentTimeMillis()
+                            if (currentTime - backPressedTime < 2000) {
+                                isEnabled = false
+                                onBackPressedDispatcher.onBackPressed()
+                            } else {
+                                backPressedTime = currentTime
+                                Toast.makeText(this@MainActivity, "Press back again to exit Scoop+", Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     }
                 }
             }

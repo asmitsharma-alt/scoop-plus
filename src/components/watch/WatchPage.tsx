@@ -12,6 +12,7 @@ import {
 import { CatalogService } from '../../services/catalogService';
 import { getTmdbImageUrl } from '../../services/tmdb';
 import { CustomVideoPlayer } from '../player/CustomVideoPlayer';
+import { isDesktopApp } from '../../services/desktopBridge';
 import { openInExternalPlayer } from '../../services/externalPlayerService';
 import { Badge } from '../ui/Badge';
 
@@ -143,9 +144,9 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   }, [allFranchises, franchise?.id]);
 
   return (
-    <div className="min-h-screen bg-[#07090e] text-slate-100 flex flex-col">
-      {/* ─── 1. TOP SUB-NAV BAR ─────────────────────────────────────── */}
-      <header className="sticky top-0 z-40 bg-[#0d111a]/95 backdrop-blur-md border-b-3 border-black px-4 sm:px-6 py-3">
+    <div className={`min-h-screen ${isDesktopApp() ? 'bg-transparent' : 'bg-[#07090e]'} text-slate-100 flex flex-col`}>
+      {/* ─── 1. TOP SUB-NAV BAR (Desktop/Tablet Breadcrumbs) ───────── */}
+      <header className="hidden sm:block sticky top-0 z-40 bg-[#0d111a]/95 backdrop-blur-md border-b-3 border-black px-4 sm:px-6 py-3">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
@@ -192,11 +193,11 @@ export const WatchPage: React.FC<WatchPageProps> = ({
       </header>
 
       {/* ─── 2. MAIN THEATER CONTAINER ─────────────────────────────────── */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-2.5 sm:p-6 lg:p-8 overflow-x-hidden">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto p-0 sm:p-6 lg:p-8 overflow-x-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8">
           
           {/* ── LEFT COLUMN: EMBEDDED PLAYER & DETAILS (Cols 1-8) ──────── */}
-          <div className="lg:col-span-8 flex flex-col gap-5">
+          <div className="lg:col-span-8 flex flex-col gap-3 sm:gap-5">
             {/* Theater Video Player */}
             <div className="w-full">
               <CustomVideoPlayer
@@ -213,7 +214,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
             </div>
 
             {/* Episode Title & Metadata Card */}
-            <div className="p-5 sm:p-6 rounded-3xl bg-[#0f131f] border-3 border-black shadow-[6px_6px_0px_#000] flex flex-col gap-4">
+            <div className="p-4 sm:p-6 rounded-none sm:rounded-3xl bg-[#0f131f] border-y-3 sm:border-3 border-black shadow-none sm:shadow-[6px_6px_0px_#000] flex flex-col gap-4">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div>
                   <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-white font-display tracking-tight leading-snug">

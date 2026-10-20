@@ -3,8 +3,8 @@ import Hls from 'hls.js';
 import mpegts from 'mpegts.js';
 import { 
   ArrowLeft, RotateCcw, 
-  RotateCw, Loader2, ShieldAlert, ExternalLink, Play,
-  Maximize, Minimize
+  RotateCw, Loader2, ShieldAlert, ExternalLink, Play, Pause,
+  Maximize, Minimize, Lock, Unlock
 } from 'lucide-react';
 import { PlayableAsset } from '../../types/media';
 import { PlaybackControls } from './PlaybackControls';
@@ -50,9 +50,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const controlsTimerRef = useRef<number | null>(null);
   const progressSaveTimerRef = useRef<number | null>(null);
   const clickTimeoutRef = useRef<number | null>(null);
+  const tapTimeoutRef = useRef<number | null>(null);
   const seekFeedbackTimerRef = useRef<number | null>(null);
   const lastTouchTimeRef = useRef<number>(0);
   const lastTogglePlayTimeRef = useRef<number>(0);
+  const unlockTimerRef = useRef<number | null>(null);
   // Hidden audio element for Hindi audio track (used when video has eac3/unsupported Track 0)
   const audioRef = useRef<HTMLAudioElement>(null);
 
@@ -67,6 +69,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const [isBuffering, setIsBuffering] = useState(true);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isLocked, setIsLocked] = useState(false);
+  const [showUnlockButton, setShowUnlockButton] = useState(false);
+  const [scaleType, setScaleType] = useState<string>('FIT');
 
   // Subtitles
   const [currentSubtitle, setCurrentSubtitle] = useState<string | null>(null);
@@ -1018,6 +1023,13 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const lastTapRef = useRef<{ time: number; x: number }>({ time: 0, x: 0 });
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (isLocked) {
+      setShowUnlockButton(true);
+      if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
+      unlockTimerRef.current = window.setTimeout(() => setShowUnlockButton(false), 3000);
+      return;
+    }
+
     lastTouchTimeRef.current = Date.now();
     const now = Date.now();
     const touch = e.changedTouches[0];
@@ -1028,19 +1040,62 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     const timeSinceLast = now - lastTapRef.current.time;
 
     if (timeSinceLast < 300) {
-      // Double Tap detected
-      if (relativeX < 0.35) {
-        triggerSeekWithFeedback(-10);
-      } else if (relativeX > 0.65) {
-        triggerSeekWithFeedback(10);
+      // Double Tap detected -> cancel pending single tap
+      if (tapTimeoutRef.current) {
+        clearTimeout(tapTimeoutRef.current);
+        tapTimeoutRef.current = null;
       }
-    } else {
-      setShowControls(prev => !prev);
-      resetControlsTimeout();
-    }
 
-    lastTapRef.current = { time: now, x: touch.clientX };
+      desktopPlayer.triggerHaptic();
+
+      if (relativeX < 0.40) {
+        triggerSeekWithFeedback(-10);
+      } else if (relativeX > 0.60) {
+        triggerSeekWithFeedback(10);
+      } else {
+        toggleFullscreen();
+      }
+      lastTapRef.current = { time: 0, x: 0 };
+    } else {
+      lastTapRef.current = { time: now, x: touch.clientX };
+
+      if (tapTimeoutRef.current) clearTimeout(tapTimeoutRef.current);
+      tapTimeoutRef.current = window.setTimeout(() => {
+        setShowControls(prev => !prev);
+        resetControlsTimeout();
+        tapTimeoutRef.current = null;
+      }, 280);
+    }
   };
+
+  // 4b. Android Hardware & Gesture Back Navigation Integration
+  useEffect(() => {
+    const handleAndroidBack = (): boolean => {
+      if (isMenuOpenRef.current) {
+        setIsMenuOpen(false);
+        return true;
+      }
+      if (isLocked) {
+        setIsLocked(false);
+        setShowControls(true);
+        return true;
+      }
+      if (isFullscreen) {
+        toggleFullscreen();
+        return true;
+      }
+      onBack();
+      return true;
+    };
+
+    (window as any).handleAndroidBack = handleAndroidBack;
+
+    return () => {
+      if ((window as any).handleAndroidBack === handleAndroidBack) {
+        (window as any).handleAndroidBack = null;
+      }
+    };
+  }, [isFullscreen, isLocked, onBack]);
 
   // 5. Global Keyboard Shortcuts (Arrow keys, space, F, M, etc.)
   useEffect(() => {
@@ -1241,7 +1296,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         isFullscreen
           ? `fixed inset-0 z-50 ${isDesktop ? 'bg-transparent' : 'bg-black'} flex items-center justify-center`
           : embedded
-          ? `${isDesktop ? 'bg-transparent' : 'bg-black'} rounded-2xl sm:rounded-3xl border-3 border-black shadow-[6px_6px_0px_#000] flex items-center justify-center mx-auto`
+          ? `${isDesktop ? 'bg-transparent' : 'bg-black'} rounded-none sm:rounded-3xl border-0 sm:border-3 border-black shadow-none sm:shadow-[6px_6px_0px_#000] flex items-center justify-center mx-auto`
           : `fixed inset-0 z-50 ${isDesktop ? 'bg-transparent' : 'bg-black'} flex items-center justify-center`
       } ${!showControls && isPlaying ? 'cursor-none' : ''}`}
     >
@@ -1251,7 +1306,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         playsInline
         preload="auto"
         muted={isExternalAudioActive || isMuted}
-        className={`w-full h-full object-contain cursor-pointer transition-all duration-150 ${
+        className={`w-full h-full ${
+          scaleType === 'FILL' ? 'object-cover' : scaleType === '16:9' ? 'object-fill' : 'object-contain'
+        } cursor-pointer transition-all duration-150 ${
           isDesktop ? 'opacity-0 pointer-events-none' : ''
         }`}
         onTimeUpdate={() => {
@@ -1413,38 +1470,115 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         </div>
       )}
 
-      {/* Big Center Play Button Overlay when paused */}
-      {!isPlaying && !isBuffering && !playbackError && (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            togglePlay();
+      {/* Screen Lock Overlay & Floating Unlock Pill */}
+      {isLocked && (
+        <div 
+          onClick={() => {
+            setShowUnlockButton(true);
+            if (unlockTimerRef.current) clearTimeout(unlockTimerRef.current);
+            unlockTimerRef.current = window.setTimeout(() => setShowUnlockButton(false), 3000);
           }}
-          className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 z-20 group cursor-pointer"
-          aria-label="Play Video"
+          className="absolute inset-0 z-40 flex items-center justify-center bg-black/25"
         >
-          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-[#CCFF00] border-4 border-black shadow-[6px_6px_0px_#000] flex items-center justify-center text-black group-hover:scale-110 group-active:scale-95 transition-all">
-            <Play className="w-10 h-10 sm:w-12 sm:h-12 fill-black translate-x-1" />
+          {showUnlockButton && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                desktopPlayer.triggerHaptic('medium');
+                setIsLocked(false);
+                setShowControls(true);
+                setShowUnlockButton(false);
+              }}
+              className="flex items-center gap-2.5 px-6 py-3.5 rounded-full bg-[#CCFF00] text-black font-black text-xs sm:text-sm border-3 border-black shadow-[4px_4px_0px_#000] cursor-pointer active:scale-95 transition-transform animate-in zoom-in-75 duration-150"
+            >
+              <Unlock className="w-5 h-5 stroke-[2.5]" />
+              <span>SCREEN LOCKED • TAP TO UNLOCK</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Cinema Center Cluster (Rewind 10s, Play/Pause, Forward 10s) */}
+      {!isLocked && !playbackError && (
+        <div 
+          className={`absolute inset-0 z-20 flex flex-col items-center justify-center transition-opacity duration-300 pointer-events-none ${
+            showControls || !isPlaying ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <div className="flex items-center gap-6 sm:gap-10 pointer-events-auto">
+            {/* Rewind 10s */}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                desktopPlayer.triggerHaptic();
+                triggerSeekWithFeedback(-10);
+              }}
+              className="min-w-[48px] min-h-[48px] w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-black/75 hover:bg-black/90 active:bg-[#CCFF00] active:text-black text-white border-2 border-white/20 hover:border-[#CCFF00] shadow-[3px_3px_0px_rgba(0,0,0,0.6)] flex items-center justify-center cursor-pointer active:scale-90 transition-all"
+              title="Rewind 10s"
+              aria-label="Rewind 10s"
+            >
+              <RotateCcw className="w-5 h-5 sm:w-6 sm:h-6" />
+            </button>
+
+            {/* Play / Pause Toggle Button */}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                desktopPlayer.triggerHaptic('medium');
+                togglePlay();
+              }}
+              className="min-w-[56px] min-h-[56px] w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#CCFF00] text-black border-3 border-black shadow-[4px_4px_0px_#000] flex items-center justify-center hover:bg-[#d8ff26] active:scale-95 transition-all cursor-pointer"
+              title={isPlaying ? 'Pause' : 'Play'}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+            >
+              {isPlaying ? (
+                <Pause className="w-7 h-7 sm:w-8 sm:h-8 fill-black" />
+              ) : (
+                <Play className="w-7 h-7 sm:w-8 sm:h-8 fill-black ml-1" />
+              )}
+            </button>
+
+            {/* Forward 10s */}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                desktopPlayer.triggerHaptic();
+                triggerSeekWithFeedback(10);
+              }}
+              className="min-w-[48px] min-h-[48px] w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-black/75 hover:bg-black/90 active:bg-[#CCFF00] active:text-black text-white border-2 border-white/20 hover:border-[#CCFF00] shadow-[3px_3px_0px_rgba(0,0,0,0.6)] flex items-center justify-center cursor-pointer active:scale-90 transition-all"
+              title="Forward 10s"
+              aria-label="Forward 10s"
+            >
+              <RotateCw className="w-5 h-5 sm:w-6 sm:h-6" />
+            </button>
           </div>
+
+          {/* Audio Badge underneath cluster when paused or controls shown */}
           {(activeAudioUrl || (isDesktop && desktopTracks.length > 0)) && (
-            <div className="mt-4 px-4 py-1.5 rounded-xl bg-black/90 border-2 border-[#CCFF00] text-[#CCFF00] font-black text-xs tracking-wider uppercase shadow-[3px_3px_0px_#000] flex items-center gap-1.5">
+            <div className="mt-4 px-3.5 py-1 rounded-xl bg-black/85 border border-[#CCFF00]/40 text-[#CCFF00] font-mono text-[10px] sm:text-xs font-black tracking-wider uppercase shadow-[2px_2px_0px_#000] flex items-center gap-1.5 pointer-events-none">
               <span>
-                ▶ Play in {desktopTracks.find(t => t.index === selectedAudioTrack)?.label || (selectedAudioTrack === 0 ? 'Japanese (Original)' : 'Hindi Dub')}
+                ▶ {desktopTracks.find(t => t.index === selectedAudioTrack)?.label || (selectedAudioTrack === 0 ? 'Japanese (Original)' : 'Hindi Dub')}
               </span>
             </div>
           )}
-        </button>
+        </div>
       )}
 
-      {/* Animated ±10s Seek Feedback Indicator (Left / Right) */}
+      {/* Animated ±10s Seek Feedback Indicator (Left / Right Waves) */}
       {seekFeedback && (
         <div
           key={seekFeedback.key}
-          className={`absolute top-1/2 -translate-y-1/2 z-30 pointer-events-none ${
-            seekFeedback.direction === 'rewind' ? 'left-6 sm:left-14' : 'right-6 sm:right-14'
-          }`}
+          className={`absolute inset-y-0 ${
+            seekFeedback.direction === 'rewind' ? 'left-0 w-1/2 justify-start pl-8 sm:pl-16' : 'right-0 w-1/2 justify-end pr-8 sm:pr-16'
+          } flex items-center z-30 pointer-events-none overflow-hidden`}
         >
-          <div className="flex flex-col items-center justify-center p-4 sm:p-5 rounded-3xl bg-black/90 border-3 border-black shadow-[5px_5px_0px_#CCFF00] animate-in zoom-in-75 duration-200">
+          {/* Half-screen ripple wave */}
+          <div 
+            className={`absolute inset-0 bg-gradient-to-${
+              seekFeedback.direction === 'rewind' ? 'r' : 'l'
+            } from-[#CCFF00]/20 to-transparent animate-pulse`} 
+          />
+          <div className="relative flex flex-col items-center justify-center p-4 sm:p-5 rounded-3xl bg-black/90 border-3 border-black shadow-[5px_5px_0px_#CCFF00] animate-in zoom-in-75 duration-200">
             <div className="relative flex items-center justify-center">
               <span className="absolute w-12 h-12 rounded-full bg-[#CCFF00]/30 animate-ping" />
               {seekFeedback.direction === 'rewind' ? (
@@ -1594,25 +1728,42 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         </div>
       )}
 
-      {/* Top HUD: Back Button, Title Info & Episode Switcher */}
+      {/* Top HUD: Back Button, Screen Lock, Title Info */}
       <div 
         onTouchEnd={(e) => e.stopPropagation()}
         className={`absolute top-0 inset-x-0 z-30 p-3 sm:p-6 bg-gradient-to-b from-black/90 to-transparent flex items-center justify-between transition-opacity duration-300 ${
-          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          showControls && !isLocked ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
-        <button
-          onClick={isFullscreen ? toggleFullscreen : onBack}
-          className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-black/80 text-white hover:bg-[#CCFF00] hover:text-black border-2 border-black shadow-[2px_2px_0px_#000] font-bold text-xs transition-colors cursor-pointer shrink-0"
-          title={isFullscreen ? 'Exit Fullscreen' : 'Back'}
-          aria-label={isFullscreen ? 'Exit Fullscreen' : 'Back'}
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span className="hidden sm:inline">{isFullscreen ? 'Exit Fullscreen' : 'Back'}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={isFullscreen ? toggleFullscreen : onBack}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 rounded-2xl bg-black/80 text-white hover:bg-[#CCFF00] hover:text-black active:bg-[#CCFF00] active:text-black border-2 border-black shadow-[2px_2px_0px_#000] font-bold text-xs transition-colors cursor-pointer shrink-0"
+            title={isFullscreen ? 'Exit Fullscreen' : 'Back'}
+            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Back'}
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span className="hidden sm:inline">{isFullscreen ? 'Exit Fullscreen' : 'Back'}</span>
+          </button>
+
+          {/* Screen Lock Toggle Button */}
+          <button
+            onClick={() => {
+              desktopPlayer.triggerHaptic();
+              setIsLocked(true);
+              setShowControls(false);
+              setShowUnlockButton(false);
+            }}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-2xl bg-black/80 text-slate-300 hover:text-white active:bg-[#CCFF00] active:text-black border-2 border-black shadow-[2px_2px_0px_#000] transition-colors cursor-pointer"
+            title="Lock Screen"
+            aria-label="Lock Screen"
+          >
+            <Lock className="w-4 h-4" />
+          </button>
+        </div>
 
         {/* Title Treatment: Transparent Logo or Typography */}
-        <div className="flex flex-col items-end min-w-0 max-w-[70%] sm:max-w-[50%]">
+        <div className="flex flex-col items-end min-w-0 max-w-[65%] sm:max-w-[50%]">
           {logoUrl ? (
             <img
               src={logoUrl}
@@ -1639,7 +1790,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       <div 
         onTouchEnd={(e) => e.stopPropagation()}
         className={`transition-opacity duration-300 ${
-          showControls ? 'opacity-100' : 'opacity-0 pointer-events-none'
+          showControls && !isLocked ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
       >
         <PlaybackControls
@@ -1675,6 +1826,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           onPreviousEpisode={onPreviousEpisode}
           hasPreviousEpisode={hasPreviousEpisode}
           onMenuOpenChange={setIsMenuOpen}
+          scaleType={scaleType}
+          onScaleTypeChange={(newMode) => {
+            setScaleType(newMode);
+            desktopPlayer.setScaleType(newMode);
+          }}
         />
       </div>
 
