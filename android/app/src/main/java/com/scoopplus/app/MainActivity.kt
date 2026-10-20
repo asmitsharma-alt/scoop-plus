@@ -19,6 +19,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navDeepLink
 import com.scoopplus.app.ui.browse.BrowseScreen
 import com.scoopplus.app.ui.browse.BrowseViewModel
 import com.scoopplus.app.ui.components.BrutalBottomBar
@@ -32,11 +33,13 @@ import com.scoopplus.app.ui.search.SearchViewModel
 import com.scoopplus.app.ui.theme.ScoopTheme
 import com.scoopplus.app.ui.watchlist.WatchlistScreen
 import com.scoopplus.app.ui.watchlist.WatchlistViewModel
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
@@ -128,7 +131,12 @@ fun MainAppScaffold() {
                     )
                 }
 
-                composable(Screen.Player.route) { backStackEntry ->
+                composable(
+                    route = Screen.Player.route,
+                    deepLinks = listOf(
+                        navDeepLink { uriPattern = "scoopplus://player/{episodeId}" }
+                    )
+                ) { backStackEntry ->
                     val episodeId = backStackEntry.arguments?.getString("episodeId").orEmpty()
                     val viewModel = hiltViewModel<PlayerViewModel>()
                     PlayerScreen(

@@ -118,8 +118,8 @@ fun PlayerScreen(
         onDispose {
             if (activity != null && !activity.isChangingConfigurations) {
                 activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                val window = activity.window
-                val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                val targetWindow = activity.window
+                val insetsController = WindowCompat.getInsetsController(targetWindow, targetWindow.decorView)
                 insetsController.show(WindowInsetsCompat.Type.systemBars())
             }
         }
@@ -374,34 +374,28 @@ fun PlayerScreen(
         }
     }
 
-    // Audio Selection Bottom Sheet
-    if (uiState.showAudioSheet) {
+    // Audio Selection Bottom Sheet (Derived dynamically from ExoPlayer tracks)
+    if (uiState.showAudioSheet && uiState.audioTracks.size > 1) {
         BrutalSheet(
             onDismissRequest = { viewModel.setShowAudioSheet(false) },
-            title = "Audio Track & Dub"
+            title = "Audio Tracks & Dubs"
         ) {
-            val languages = listOf(
-                "hi" to "Hindi (Original Dub)",
-                "en" to "English (Official)",
-                "ja" to "Japanese (Original Japanese)"
-            )
-
-            languages.forEach { (code, label) ->
+            uiState.audioTracks.forEach { track ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable { viewModel.selectAudioLanguage(code) }
+                        .clickable { viewModel.selectAudioTrack(track) }
                         .padding(vertical = 12.dp, horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = label,
+                        text = track.label,
                         style = ScoopTheme.typography.bodyLarge,
-                        color = TextPrimary,
+                        color = if (track.isSelected) NeonLime else TextPrimary,
                         modifier = Modifier.weight(1f)
                     )
-                    if (code == "hi") {
+                    if (track.isSelected) {
                         BrutalBadge(text = "ACTIVE", backgroundColor = NeonLime)
                     }
                 }

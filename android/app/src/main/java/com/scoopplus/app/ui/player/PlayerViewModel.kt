@@ -10,9 +10,13 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -35,7 +39,9 @@ import okhttp3.OkHttpClient
 import javax.inject.Inject
 
 data class AudioTrackOption(
-    val id: String,
+    val groupIndex: Int,
+    val trackIndex: Int,
+    val mediaTrackGroup: TrackGroup,
     val language: String,
     val label: String,
     val isSelected: Boolean
@@ -71,7 +77,8 @@ class PlayerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val catalogRepository: CatalogRepository,
     private val userPrefsRepository: UserPreferencesRepository,
-    okHttpClient: OkHttpClient
+    okHttpClient: OkHttpClient,
+    mediaCache: SimpleCache
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PlayerUiState())
@@ -81,21 +88,27 @@ class PlayerViewModel @Inject constructor(
     private var progressTrackingJob: Job? = null
     private var controlsDismissJob: Job? = null
 
-    // Fine-tuned LoadControl for instant TTFF playback on low-end devices
+    // Fine-tuned LoadControl for sub-second TTFF playback on mobile devices
     private val loadControl = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
-            /* minBufferMs = */ 2500,
-            /* maxBufferMs = */ 8000,
-            /* bufferForPlaybackMs = */ 800,
-            /* bufferForPlaybackAfterRebufferMs = */ 1500
+            /* minBufferMs = */ 1500,
+            /* maxBufferMs = */ 6000,
+            /* bufferForPlaybackMs = */ 300,
+            /* bufferForPlaybackAfterRebufferMs = */ 600
         )
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
-    private val okHttpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
-        .setUserAgent("ScoopPlus/2.0 (Android; Mobile OTT)")
+    private val upstreamFactory = OkHttpDataSource.Factory(okHttpClient)
+        .setUserAgent("ScoopPlus/2.1 (Android; Mobile OTT; ExoPlayer)")
 
-    private val mediaSourceFactory = DefaultMediaSourceFactory(okHttpDataSourceFactory)
+    // 200MB Disk Cache Data Source for instant sub-second TTFF warm starts
+    private val cacheDataSourceFactory = CacheDataSource.Factory()
+        .setCache(mediaCache)
+        .setUpstreamDataSourceFactory(upstreamFactory)
+        .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+
+    private val mediaSourceFactory = DefaultMediaSourceFactory(cacheDataSourceFactory)
 
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setLoadControl(loadControl)
@@ -108,7 +121,7 @@ class PlayerViewModel @Inject constructor(
             // Set default audio language to Hindi with fallback list
             trackSelectionParameters = TrackSelectionParameters.Builder(context)
                 .setPreferredAudioLanguage("hi")
-                .setPreferredAudioLanguages("hi", "hin", "en", "eng")
+                .setPreferredAudioLanguages("hi", "hin", "ja", "jpn", "en", "eng")
                 .build()
 
             addListener(object : Player.Listener {
@@ -141,7 +154,7 @@ class PlayerViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isBuffering = false,
-                            errorMessage = "Streaming stream error: ${error.errorCodeName}"
+                            errorMessage = "Streaming error: ${error.errorCodeName}"
                         )
                     }
                 }
@@ -156,32 +169,43 @@ class PlayerViewModel @Inject constructor(
 
                 override fun onTracksChanged(tracks: Tracks) {
                     val audioOptions = mutableListOf<AudioTrackOption>()
-                    for (trackGroup in tracks.groups) {
-                        if (trackGroup.type == C.TRACK_TYPE_AUDIO) {
-                            for (i in 0 until trackGroup.length) {
-                                val format = trackGroup.getTrackFormat(i)
-                                val lang = format.language ?: "und"
-                                val label = format.label ?: when (lang) {
-                                    "hi", "hin" -> "Hindi (Original Dub)"
-                                    "en", "eng" -> "English"
-                                    "ja", "jpn" -> "Japanese"
-                                    else -> "Audio Track ${audioOptions.size + 1}"
-                                }
-                                val selected = trackGroup.isTrackSelected(i)
-                                audioOptions.add(
-                                    AudioTrackOption(
-                                        id = "${format.id}_$i",
-                                        language = lang,
-                                        label = label,
-                                        isSelected = selected
+                    Log.i("ScoopPlayer", "▶ onTracksChanged: evaluating ${tracks.groups.size} track groups")
+                    for (groupIndex in 0 until tracks.groups.size) {
+                        val group = tracks.groups[groupIndex]
+                        if (group.type == C.TRACK_TYPE_AUDIO) {
+                            for (trackIndex in 0 until group.length) {
+                                if (group.isTrackSupported(trackIndex, false)) {
+                                    val format = group.getTrackFormat(trackIndex)
+                                    val lang = format.language ?: "und"
+                                    val rawLabel = format.label
+                                    val cleanLabel = when {
+                                        lang.equals("hi", ignoreCase = true) || lang.equals("hin", ignoreCase = true) -> "Hindi (Dub)"
+                                        lang.equals("ja", ignoreCase = true) || lang.equals("jpn", ignoreCase = true) -> "Japanese (Original)"
+                                        lang.equals("en", ignoreCase = true) || lang.equals("eng", ignoreCase = true) -> "English"
+                                        lang.equals("ta", ignoreCase = true) || lang.equals("tam", ignoreCase = true) -> "Tamil"
+                                        lang.equals("te", ignoreCase = true) || lang.equals("tel", ignoreCase = true) -> "Telugu"
+                                        lang.equals("ml", ignoreCase = true) || lang.equals("mal", ignoreCase = true) -> "Malayalam"
+                                        !rawLabel.isNullOrBlank() && !rawLabel.contains("http", ignoreCase = true) && !rawLabel.contains("www.", ignoreCase = true) && !rawLabel.contains(".tw", ignoreCase = true) -> rawLabel
+                                        else -> if (lang != "und") lang.uppercase() else "Audio Track ${audioOptions.size + 1}"
+                                    }
+                                    val isSelected = group.isTrackSelected(trackIndex)
+                                    Log.i("ScoopPlayer", "  [AudioTrack #$trackIndex] lang=$lang label=$cleanLabel selected=$isSelected")
+                                    audioOptions.add(
+                                        AudioTrackOption(
+                                            groupIndex = groupIndex,
+                                            trackIndex = trackIndex,
+                                            mediaTrackGroup = group.mediaTrackGroup,
+                                            language = lang,
+                                            label = cleanLabel,
+                                            isSelected = isSelected
+                                        )
                                     )
-                                )
+                                }
                             }
                         }
                     }
-                    if (audioOptions.isNotEmpty()) {
-                        _uiState.update { it.copy(audioTracks = audioOptions) }
-                    }
+                    _uiState.update { it.copy(audioTracks = audioOptions) }
+                    Log.i("ScoopPlayer", "  => Total supported audio tracks: ${audioOptions.size}")
                 }
             })
         }
@@ -209,6 +233,7 @@ class PlayerViewModel @Inject constructor(
 
             // Start measuring TTFF
             loadStartTimeMs = SystemClock.elapsedRealtime()
+            Log.i("ScoopPlayer", "▶ loadEpisode: ${ep.id} - ${ep.title} -> ${ep.streamUrl}")
             val mediaItem = MediaItem.fromUri(ep.streamUrl)
             player.setMediaItem(mediaItem)
 
@@ -279,6 +304,7 @@ class PlayerViewModel @Inject constructor(
     fun setPlaybackSpeed(speed: Float) {
         player.playbackParameters = PlaybackParameters(speed)
         _uiState.update { it.copy(playbackSpeed = speed, showSpeedSheet = false) }
+        Log.i("ScoopPlayer", "Playback speed updated to ${speed}x")
     }
 
     fun toggleAspectRatio() {
@@ -286,6 +312,10 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun setShowAudioSheet(show: Boolean) {
+        if (show && _uiState.value.audioTracks.size <= 1) {
+            // Do not open audio sheet if there is only 1 or 0 audio tracks
+            return
+        }
         _uiState.update { it.copy(showAudioSheet = show) }
     }
 
@@ -297,10 +327,12 @@ class PlayerViewModel @Inject constructor(
         _uiState.update { it.copy(showEpisodesSheet = show) }
     }
 
-    fun selectAudioLanguage(language: String) {
+    fun selectAudioTrack(option: AudioTrackOption) {
+        Log.i("ScoopPlayer", "⚡ Switching audio track to: ${option.label} (lang=${option.language}, index=${option.trackIndex}) via TrackSelectionOverride")
+        val override = TrackSelectionOverride(option.mediaTrackGroup, option.trackIndex)
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
-            .setPreferredAudioLanguage(language)
+            .setOverrideForType(override)
             .build()
         setShowAudioSheet(false)
     }

@@ -24,7 +24,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
@@ -37,7 +38,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,25 +91,29 @@ fun PlayerHud(
     modifier: Modifier = Modifier
 ) {
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            // Double-tap left/right gesture handler
-            .pointerInput(uiState.isLocked) {
-                detectTapGestures(
-                    onTap = { onTapSurface() },
-                    onDoubleTap = { offset ->
-                        if (!uiState.isLocked) {
-                            val halfWidth = size.width / 2f
-                            if (offset.x < halfWidth) {
-                                onSeekRelative(-10000L)
-                            } else {
-                                onSeekRelative(10000L)
+        modifier = modifier.fillMaxSize()
+    ) {
+        // Double-tap left/right gesture & surface tap detector placed BEHIND HUD controls
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(uiState.isLocked) {
+                    detectTapGestures(
+                        onTap = { onTapSurface() },
+                        onDoubleTap = { offset ->
+                            if (!uiState.isLocked) {
+                                val halfWidth = size.width / 2f
+                                if (offset.x < halfWidth) {
+                                    onSeekRelative(-10000L)
+                                } else {
+                                    onSeekRelative(10000L)
+                                }
                             }
                         }
-                    }
-                )
-            }
-    ) {
+                    )
+                }
+        )
+
         // Double-Tap Animated Feedback Pill
         AnimatedVisibility(
             visible = uiState.doubleTapSeekFeedback != null,
@@ -223,7 +227,7 @@ fun PlayerHud(
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(
-                            imageVector = Icons.Default.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
                             tint = TextPrimary
                         )
@@ -254,30 +258,43 @@ fun PlayerHud(
                         )
                     }
 
-                    // Audio Track Pill
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(PastelLilac)
-                            .brutalBorder(width = 1.5.dp, cornerRadius = 4.dp, color = BorderBlack)
-                            .clickable { onOpenAudioSheet() }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.VolumeUp,
-                                contentDescription = "Audio track",
-                                tint = BorderBlack,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "HINDI",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 10.sp,
-                                color = BorderBlack
-                            )
+                    // Audio Track Pill - Derived dynamically from ExoPlayer tracks (Hidden if <= 1 track)
+                    if (uiState.audioTracks.size > 1) {
+                        val activeTrack = uiState.audioTracks.firstOrNull { it.isSelected }
+                        val activeBadge = when (activeTrack?.language?.lowercase()) {
+                            "hi", "hin" -> "HINDI"
+                            "ja", "jpn" -> "JAPANESE"
+                            "en", "eng" -> "ENGLISH"
+                            "ta", "tam" -> "TAMIL"
+                            "te", "tel" -> "TELUGU"
+                            "ml", "mal" -> "MALAYALAM"
+                            else -> activeTrack?.language?.take(6)?.uppercase() ?: "AUDIO"
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(PastelLilac)
+                                .brutalBorder(width = 1.5.dp, cornerRadius = 4.dp, color = BorderBlack)
+                                .clickable { onOpenAudioSheet() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Audio track",
+                                    tint = BorderBlack,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = activeBadge,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    color = BorderBlack
+                                )
+                            }
                         }
                     }
 
