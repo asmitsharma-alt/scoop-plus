@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -102,6 +103,7 @@ fun HomeScreen(
             item(key = "hero_banner") {
                 HeroBanner(
                     hero = hero,
+                    isSaved = uiState.isHeroSaved,
                     onPlay = { onPlayEpisode(hero.id) },
                     onSave = { viewModel.toggleWatchlist(hero.id) }
                 )
@@ -152,6 +154,7 @@ fun HomeScreen(
 @Composable
 fun HeroBanner(
     hero: Episode,
+    isSaved: Boolean,
     onPlay: () -> Unit,
     onSave: () -> Unit
 ) {
@@ -242,11 +245,15 @@ fun HeroBanner(
                     BrutalButton(
                         onClick = onSave,
                         modifier = Modifier.weight(1f),
-                        backgroundColor = PastelLilac
+                        backgroundColor = if (isSaved) CyberGold else PastelLilac,
+                        contentColor = BorderBlack
                     ) {
-                        Icon(imageVector = Icons.Default.Bookmark, contentDescription = null)
+                        Icon(
+                            imageVector = if (isSaved) Icons.Default.Check else Icons.Default.Bookmark,
+                            contentDescription = null
+                        )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "MY LIST")
+                        Text(text = if (isSaved) "SAVED" else "+ LIST")
                     }
                 }
             }
@@ -260,10 +267,9 @@ fun ContinueWatchingCard(
     onClick: () -> Unit
 ) {
     BrutalCard(
-        modifier = Modifier
-            .width(220.dp)
-            .clickable(onClick = onClick),
-        cornerRadius = 6.dp
+        modifier = Modifier.width(220.dp),
+        cornerRadius = 6.dp,
+        onClick = onClick
     ) {
         Column {
             Box(
@@ -371,10 +377,9 @@ fun EpisodeRailCard(
     onClick: () -> Unit
 ) {
     BrutalCard(
-        modifier = Modifier
-            .width(140.dp)
-            .clickable(onClick = onClick),
-        cornerRadius = 6.dp
+        modifier = Modifier.width(140.dp),
+        cornerRadius = 6.dp,
+        onClick = onClick
     ) {
         Column {
             Box(

@@ -148,9 +148,9 @@ fun WatchlistItemCard(
     BrutalCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clickable(onClick = onPlay),
-        cornerRadius = 6.dp
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        cornerRadius = 6.dp,
+        onClick = onPlay
     ) {
         Row(
             modifier = Modifier

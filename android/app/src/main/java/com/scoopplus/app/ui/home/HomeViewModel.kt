@@ -27,6 +27,7 @@ data class ContinueWatchingCardModel(
 data class HomeUiState(
     val isLoading: Boolean = true,
     val heroEpisode: Episode? = null,
+    val isHeroSaved: Boolean = false,
     val franchises: List<Franchise> = emptyList(),
     val continueWatching: List<ContinueWatchingCardModel> = emptyList()
 )
@@ -43,6 +44,18 @@ class HomeViewModel @Inject constructor(
     init {
         loadCatalog()
         observeContinueWatching()
+        observeWatchlist()
+    }
+
+    private fun observeWatchlist() {
+        viewModelScope.launch {
+            userPrefsRepository.watchlistIds.collect { ids ->
+                val heroId = _uiState.value.heroEpisode?.id
+                _uiState.value = _uiState.value.copy(
+                    isHeroSaved = heroId != null && ids.contains(heroId)
+                )
+            }
+        }
     }
 
     private fun loadCatalog() {

@@ -126,9 +126,9 @@ class AssetCatalogRepository @Inject constructor(
 
     override suspend fun getFeaturedHero(): Episode? {
         ensureLoaded()
-        // Default hero: Doraemon Movie 01 or Pokemon S01E01
-        return episodeMap?.get("doraemon_movie_1")
-            ?: cachedEpisodes?.firstOrNull { it.isMovie }
+        // Default hero: Pokémon S01E01 with verified direct high-speed streaming
+        return episodeMap?.get("pokemon_s1_e1_0")
+            ?: cachedEpisodes?.firstOrNull { it.streamUrl.contains("archive.org") }
             ?: cachedEpisodes?.firstOrNull()
     }
 

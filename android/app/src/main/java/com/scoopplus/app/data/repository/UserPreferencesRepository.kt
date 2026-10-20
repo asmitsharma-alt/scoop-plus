@@ -33,27 +33,46 @@ class UserPreferencesRepository @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true }
 
     companion object {
-        private val KEY_WATCHLIST = stringSetPreferencesKey("watchlist_ids")
+        private val KEY_WATCHLIST_JSON = stringPreferencesKey("watchlist_json")
         private val KEY_CONTINUE_WATCHING = stringPreferencesKey("continue_watching_json")
         private val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_searches_json")
     }
 
     val watchlistIds: Flow<Set<String>> = context.dataStore.data.map { prefs ->
-        prefs[KEY_WATCHLIST] ?: emptySet()
+        val raw = prefs[KEY_WATCHLIST_JSON]
+        if (raw.isNullOrBlank()) {
+            emptySet()
+        } else {
+            try {
+                json.decodeFromString<List<String>>(raw).toSet()
+            } catch (e: Exception) {
+                emptySet()
+            }
+        }
     }
 
     suspend fun toggleWatchlist(episodeId: String): Boolean {
         var isAdded = false
         context.dataStore.edit { prefs ->
-            val current = (prefs[KEY_WATCHLIST] ?: emptySet()).toMutableSet()
-            if (current.contains(episodeId)) {
-                current.remove(episodeId)
+            val raw = prefs[KEY_WATCHLIST_JSON]
+            val currentList = if (!raw.isNullOrBlank()) {
+                try {
+                    json.decodeFromString<List<String>>(raw).toMutableList()
+                } catch (e: Exception) {
+                    mutableListOf()
+                }
+            } else {
+                mutableListOf()
+            }
+
+            if (currentList.contains(episodeId)) {
+                currentList.remove(episodeId)
                 isAdded = false
             } else {
-                current.add(episodeId)
+                currentList.add(0, episodeId)
                 isAdded = true
             }
-            prefs[KEY_WATCHLIST] = current
+            prefs[KEY_WATCHLIST_JSON] = json.encodeToString(currentList)
         }
         return isAdded
     }
@@ -61,7 +80,14 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun isInWatchlist(episodeId: String): Boolean {
         var found = false
         context.dataStore.edit { prefs ->
-            val set = prefs[KEY_WATCHLIST] ?: emptySet()
+            val raw = prefs[KEY_WATCHLIST_JSON]
+            val set = if (!raw.isNullOrBlank()) {
+                try {
+                    json.decodeFromString<List<String>>(raw).toSet()
+                } catch (e: Exception) {
+                    emptySet()
+                }
+            } else emptySet()
             found = set.contains(episodeId)
         }
         return found

@@ -1,0 +1,374 @@
+package com.scoopplus.app.ui.player
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.scoopplus.app.data.model.Episode
+import com.scoopplus.app.data.repository.CatalogRepository
+import com.scoopplus.app.data.repository.UserPreferencesRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import javax.inject.Inject
+
+data class AudioTrackOption(
+    val id: String,
+    val language: String,
+    val label: String,
+    val isSelected: Boolean
+)
+
+data class PlayerUiState(
+    val episode: Episode? = null,
+    val isPlaying: Boolean = false,
+    val isBuffering: Boolean = true,
+    val currentPositionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val bufferedPositionMs: Long = 0L,
+    val bufferedPercentage: Int = 0,
+    val isFullscreen: Boolean = false,
+    val isLocked: Boolean = false,
+    val isControlsVisible: Boolean = true,
+    val playbackSpeed: Float = 1.0f,
+    val isFitToScreen: Boolean = true, // true = Fit, false = Fill/Zoom
+    val timeToFirstFrameMs: Long? = null,
+    val isWatchlisted: Boolean = false,
+    val audioTracks: List<AudioTrackOption> = emptyList(),
+    val showAudioSheet: Boolean = false,
+    val showSpeedSheet: Boolean = false,
+    val showEpisodesSheet: Boolean = false,
+    val relatedEpisodes: List<Episode> = emptyList(),
+    val errorMessage: String? = null,
+    val doubleTapSeekFeedback: String? = null
+)
+
+@OptIn(UnstableApi::class)
+@HiltViewModel
+class PlayerViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val catalogRepository: CatalogRepository,
+    private val userPrefsRepository: UserPreferencesRepository,
+    okHttpClient: OkHttpClient
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(PlayerUiState())
+    val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    private var loadStartTimeMs: Long = 0L
+    private var progressTrackingJob: Job? = null
+    private var controlsDismissJob: Job? = null
+
+    // Fine-tuned LoadControl for instant TTFF playback on low-end devices
+    private val loadControl = DefaultLoadControl.Builder()
+        .setBufferDurationsMs(
+            /* minBufferMs = */ 2500,
+            /* maxBufferMs = */ 8000,
+            /* bufferForPlaybackMs = */ 800,
+            /* bufferForPlaybackAfterRebufferMs = */ 1500
+        )
+        .setPrioritizeTimeOverSizeThresholds(true)
+        .build()
+
+    private val okHttpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient)
+        .setUserAgent("ScoopPlus/2.0 (Android; Mobile OTT)")
+
+    private val mediaSourceFactory = DefaultMediaSourceFactory(okHttpDataSourceFactory)
+
+    val player: ExoPlayer = ExoPlayer.Builder(context)
+        .setLoadControl(loadControl)
+        .setMediaSourceFactory(mediaSourceFactory)
+        .setSeekBackIncrementMs(10000)
+        .setSeekForwardIncrementMs(10000)
+        .build().apply {
+            playWhenReady = true
+
+            // Set default audio language to Hindi with fallback list
+            trackSelectionParameters = TrackSelectionParameters.Builder(context)
+                .setPreferredAudioLanguage("hi")
+                .setPreferredAudioLanguages("hi", "hin", "en", "eng")
+                .build()
+
+            addListener(object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    when (playbackState) {
+                        Player.STATE_BUFFERING -> {
+                            _uiState.update { it.copy(isBuffering = true) }
+                        }
+                        Player.STATE_READY -> {
+                            _uiState.update {
+                                it.copy(
+                                    isBuffering = false,
+                                    durationMs = duration.coerceAtLeast(0L)
+                                )
+                            }
+                        }
+                        Player.STATE_ENDED -> {
+                            _uiState.update { it.copy(isPlaying = false) }
+                        }
+                        Player.STATE_IDLE -> {}
+                    }
+                }
+
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    _uiState.update { it.copy(isPlaying = isPlaying) }
+                }
+
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    Log.e("ScoopPlayer", "Playback error: ${error.message}", error)
+                    _uiState.update {
+                        it.copy(
+                            isBuffering = false,
+                            errorMessage = "Streaming stream error: ${error.errorCodeName}"
+                        )
+                    }
+                }
+
+                override fun onRenderedFirstFrame() {
+                    if (loadStartTimeMs > 0) {
+                        val ttff = SystemClock.elapsedRealtime() - loadStartTimeMs
+                        Log.i("ScoopPlayer", "⚡ TTFF Time-To-First-Frame: ${ttff}ms")
+                        _uiState.update { it.copy(timeToFirstFrameMs = ttff, isBuffering = false) }
+                    }
+                }
+
+                override fun onTracksChanged(tracks: Tracks) {
+                    val audioOptions = mutableListOf<AudioTrackOption>()
+                    for (trackGroup in tracks.groups) {
+                        if (trackGroup.type == C.TRACK_TYPE_AUDIO) {
+                            for (i in 0 until trackGroup.length) {
+                                val format = trackGroup.getTrackFormat(i)
+                                val lang = format.language ?: "und"
+                                val label = format.label ?: when (lang) {
+                                    "hi", "hin" -> "Hindi (Original Dub)"
+                                    "en", "eng" -> "English"
+                                    "ja", "jpn" -> "Japanese"
+                                    else -> "Audio Track ${audioOptions.size + 1}"
+                                }
+                                val selected = trackGroup.isTrackSelected(i)
+                                audioOptions.add(
+                                    AudioTrackOption(
+                                        id = "${format.id}_$i",
+                                        language = lang,
+                                        label = label,
+                                        isSelected = selected
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    if (audioOptions.isNotEmpty()) {
+                        _uiState.update { it.copy(audioTracks = audioOptions) }
+                    }
+                }
+            })
+        }
+
+    init {
+        startProgressTracking()
+    }
+
+    fun loadEpisode(episodeId: String) {
+        viewModelScope.launch {
+            val ep = catalogRepository.getEpisodeById(episodeId) ?: return@launch
+            val isSaved = userPrefsRepository.isInWatchlist(episodeId)
+            val related = catalogRepository.getRelatedEpisodes(ep.franchiseId, ep.id, 12)
+
+            _uiState.update {
+                it.copy(
+                    episode = ep,
+                    isWatchlisted = isSaved,
+                    relatedEpisodes = related,
+                    isBuffering = true,
+                    timeToFirstFrameMs = null,
+                    errorMessage = null
+                )
+            }
+
+            // Start measuring TTFF
+            loadStartTimeMs = SystemClock.elapsedRealtime()
+            val mediaItem = MediaItem.fromUri(ep.streamUrl)
+            player.setMediaItem(mediaItem)
+
+            // Auto-resume from saved position
+            val savedList = userPrefsRepository.continueWatchingList.firstOrNull()
+            val savedEntry = savedList?.firstOrNull { it.episodeId == episodeId }
+            if (savedEntry != null && savedEntry.positionMs > 2000) {
+                player.seekTo(savedEntry.positionMs)
+            }
+
+            player.prepare()
+            player.play()
+            resetControlsDismissTimer()
+        }
+    }
+
+    fun togglePlayPause() {
+        if (player.isPlaying) {
+            player.pause()
+        } else {
+            player.play()
+        }
+        resetControlsDismissTimer()
+    }
+
+    fun seekRelative(offsetMs: Long) {
+        val target = (player.currentPosition + offsetMs).coerceIn(0L, player.duration.coerceAtLeast(0L))
+        player.seekTo(target)
+        val feedback = if (offsetMs > 0) "+${offsetMs / 1000}s" else "${offsetMs / 1000}s"
+        _uiState.update { it.copy(doubleTapSeekFeedback = feedback) }
+
+        viewModelScope.launch {
+            delay(600)
+            _uiState.update { it.copy(doubleTapSeekFeedback = null) }
+        }
+        resetControlsDismissTimer()
+    }
+
+    fun seekToPosition(positionMs: Long) {
+        player.seekTo(positionMs)
+        _uiState.update { it.copy(currentPositionMs = positionMs) }
+        resetControlsDismissTimer()
+    }
+
+    fun toggleFullscreen() {
+        _uiState.update { it.copy(isFullscreen = !it.isFullscreen) }
+        resetControlsDismissTimer()
+    }
+
+    fun exitFullscreen() {
+        if (_uiState.value.isFullscreen) {
+            _uiState.update { it.copy(isFullscreen = false) }
+        }
+    }
+
+    fun toggleControlsVisibility() {
+        if (_uiState.value.isLocked) return
+        _uiState.update { it.copy(isControlsVisible = !it.isControlsVisible) }
+        if (_uiState.value.isControlsVisible) {
+            resetControlsDismissTimer()
+        }
+    }
+
+    fun toggleLock() {
+        _uiState.update { it.copy(isLocked = !it.isLocked, isControlsVisible = !it.isLocked) }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        player.playbackParameters = PlaybackParameters(speed)
+        _uiState.update { it.copy(playbackSpeed = speed, showSpeedSheet = false) }
+    }
+
+    fun toggleAspectRatio() {
+        _uiState.update { it.copy(isFitToScreen = !it.isFitToScreen) }
+    }
+
+    fun setShowAudioSheet(show: Boolean) {
+        _uiState.update { it.copy(showAudioSheet = show) }
+    }
+
+    fun setShowSpeedSheet(show: Boolean) {
+        _uiState.update { it.copy(showSpeedSheet = show) }
+    }
+
+    fun setShowEpisodesSheet(show: Boolean) {
+        _uiState.update { it.copy(showEpisodesSheet = show) }
+    }
+
+    fun selectAudioLanguage(language: String) {
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .setPreferredAudioLanguage(language)
+            .build()
+        setShowAudioSheet(false)
+    }
+
+    fun toggleWatchlist() {
+        val ep = _uiState.value.episode ?: return
+        viewModelScope.launch {
+            val newState = userPrefsRepository.toggleWatchlist(ep.id)
+            _uiState.update { it.copy(isWatchlisted = newState) }
+        }
+    }
+
+    private fun startProgressTracking() {
+        progressTrackingJob?.cancel()
+        progressTrackingJob = viewModelScope.launch {
+            var saveCounter = 0
+            while (isActive) {
+                if (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING) {
+                    val currentPos = player.currentPosition.coerceAtLeast(0L)
+                    val dur = player.duration.coerceAtLeast(0L)
+                    val bufferedPos = player.bufferedPosition.coerceAtLeast(0L)
+                    val pct = if (dur > 0) ((bufferedPos * 100) / dur).toInt().coerceIn(0, 100) else 0
+
+                    _uiState.update {
+                        it.copy(
+                            currentPositionMs = currentPos,
+                            durationMs = dur,
+                            bufferedPositionMs = bufferedPos,
+                            bufferedPercentage = pct
+                        )
+                    }
+
+                    // Save position to DataStore every 5s
+                    saveCounter++
+                    if (saveCounter >= 10) {
+                        saveCounter = 0
+                        val epId = _uiState.value.episode?.id
+                        if (epId != null && dur > 0) {
+                            userPrefsRepository.savePlaybackPosition(epId, currentPos, dur)
+                        }
+                    }
+                }
+                delay(500)
+            }
+        }
+    }
+
+    private fun resetControlsDismissTimer() {
+        controlsDismissJob?.cancel()
+        controlsDismissJob = viewModelScope.launch {
+            delay(4000)
+            if (_uiState.value.isPlaying && !_uiState.value.isLocked) {
+                _uiState.update { it.copy(isControlsVisible = false) }
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        // Save current progress on exit
+        val epId = _uiState.value.episode?.id
+        val currentPos = player.currentPosition
+        val dur = player.duration
+        if (epId != null && dur > 0) {
+            viewModelScope.launch {
+                userPrefsRepository.savePlaybackPosition(epId, currentPos, dur)
+            }
+        }
+        player.release()
+    }
+}

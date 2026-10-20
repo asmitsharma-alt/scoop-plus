@@ -25,6 +25,8 @@ import com.scoopplus.app.ui.components.BrutalBottomBar
 import com.scoopplus.app.ui.home.HomeScreen
 import com.scoopplus.app.ui.home.HomeViewModel
 import com.scoopplus.app.ui.navigation.Screen
+import com.scoopplus.app.ui.player.PlayerScreen
+import com.scoopplus.app.ui.player.PlayerViewModel
 import com.scoopplus.app.ui.search.SearchScreen
 import com.scoopplus.app.ui.search.SearchViewModel
 import com.scoopplus.app.ui.theme.ScoopTheme
@@ -128,11 +130,13 @@ fun MainAppScaffold() {
 
                 composable(Screen.Player.route) { backStackEntry ->
                     val episodeId = backStackEntry.arguments?.getString("episodeId").orEmpty()
-                    // Player spike / screen placeholder (implemented next in Deliverable 3)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(ScoopTheme.colors.background)
+                    val viewModel = hiltViewModel<PlayerViewModel>()
+                    PlayerScreen(
+                        episodeId = episodeId,
+                        viewModel = viewModel,
+                        onNavigateBack = {
+                            navController.popBackStack()
+                        }
                     )
                 }
             }
