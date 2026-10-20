@@ -56,7 +56,8 @@ android-dist/
 android/.gradle/
 android/app/build/
 android/local.properties
-android/app/src/main/assets/web/
+android/app/src/main/assets/
+scoopplus_*.png
 
 
 

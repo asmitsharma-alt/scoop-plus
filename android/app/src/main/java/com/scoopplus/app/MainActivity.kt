@@ -6,9 +6,12 @@ import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -44,9 +47,13 @@ class MainActivity : AppCompatActivity() {
         insetsController.isAppearanceLightStatusBars = false
         insetsController.isAppearanceLightNavigationBars = false
 
-        // Setup local offline assets loader
+        // Enable Chrome DevTools remote debugging
+        WebView.setWebContentsDebuggingEnabled(true)
+
+        // Setup local offline assets loader mapping root "/" directly to assets/
         assetLoader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .setDomain("appassets.androidplatform.net")
+            .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
         setupWebView()
@@ -73,7 +80,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         // Load the bundled React web app
-        binding.webView.loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
+        binding.webView.loadUrl("https://appassets.androidplatform.net/index.html")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -101,7 +108,20 @@ class MainActivity : AppCompatActivity() {
                     view: WebView,
                     request: WebResourceRequest
                 ): WebResourceResponse? {
-                    return assetLoader.shouldInterceptRequest(request.url)
+                    val response = assetLoader.shouldInterceptRequest(request.url)
+                    if (response == null) {
+                        Log.d("ScoopPlusWeb", "Network/External request: ${request.url}")
+                    }
+                    return response
+                }
+
+                override fun onReceivedError(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                    error: WebResourceError?
+                ) {
+                    super.onReceivedError(view, request, error)
+                    Log.e("ScoopPlusWeb", "Failed loading ${request?.url}: ${error?.description} (code ${error?.errorCode})")
                 }
 
                 override fun shouldOverrideUrlLoading(
@@ -138,6 +158,11 @@ class MainActivity : AppCompatActivity() {
             }
 
             webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                    Log.d("ScoopPlusJS", "[${consoleMessage?.messageLevel()}] ${consoleMessage?.message()} -- line ${consoleMessage?.lineNumber()} of ${consoleMessage?.sourceId()}")
+                    return true
+                }
+
                 override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
                     showCustomView(view, callback)
                 }
