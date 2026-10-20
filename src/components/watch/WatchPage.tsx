@@ -12,7 +12,7 @@ import {
 import { CatalogService } from '../../services/catalogService';
 import { getTmdbImageUrl } from '../../services/tmdb';
 import { CustomVideoPlayer } from '../player/CustomVideoPlayer';
-import { ExternalPlayerModal } from '../player/ExternalPlayerModal';
+import { openInExternalPlayer } from '../../services/externalPlayerService';
 import { Badge } from '../ui/Badge';
 
 interface WatchPageProps {
@@ -60,7 +60,6 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   // Autoplay next episode toggle
   const [autoPlayNext, setAutoPlayNext] = useState<boolean>(true);
   const [copiedShare, setCopiedShare] = useState<boolean>(false);
-  const [showExternalModal, setShowExternalModal] = useState<boolean>(false);
 
   // Get current season episodes
   const currentSeason: CatalogSeason | undefined = useMemo(() => {
@@ -287,9 +286,17 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                   </button>
 
                   <button
-                    onClick={() => setShowExternalModal(true)}
+                    onClick={() => {
+                      const streamUrl = asset.sources[0]?.url || '';
+                      if (!streamUrl) {
+                        onShowToast('error', 'External Player', 'No direct stream available.');
+                        return;
+                      }
+                      openInExternalPlayer(streamUrl, asset.cleanTitle || asset.title);
+                      onShowToast('success', 'External Player', 'Opening in VLC or default media player...');
+                    }}
                     className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#141824] hover:bg-[#1a202e] text-[#CCFF00] hover:text-white text-xs font-black border-2 border-black shadow-[2px_2px_0px_#000] transition-transform active:translate-x-0.5 active:translate-y-0.5 cursor-pointer"
-                    title="Play in External Player (VLC, MX Player, MPV)"
+                    title="Open directly in VLC / Default Player"
                   >
                     <Tv className="w-4 h-4 text-[#CCFF00]" />
                     <span className="hidden sm:inline">External Player</span>
@@ -602,14 +609,6 @@ export const WatchPage: React.FC<WatchPageProps> = ({
         </section>
 
       </main>
-
-      {/* External Player Modal */}
-      <ExternalPlayerModal
-        isOpen={showExternalModal}
-        onClose={() => setShowExternalModal(false)}
-        streamUrl={asset.sources[0]?.url || ''}
-        title={asset.cleanTitle || asset.title}
-      />
     </div>
   );
 };

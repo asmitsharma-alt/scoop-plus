@@ -422,7 +422,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
             </button>
           </div>
 
-          {/* External Player (VLC / MX Player) */}
+          {/* External Player (VLC / Default Player) */}
           {onOpenExternalPlayer && (
             <div className="pt-2 border-t border-white/10">
               <button
@@ -436,7 +436,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                   <ExternalLink className="w-4 h-4 text-[#CCFF00]" />
                   <span className="text-white font-black">External Player</span>
                 </span>
-                <span className="text-[10px] font-mono font-black text-[#CCFF00] uppercase">VLC / MX</span>
+                <span className="text-[10px] font-mono font-black text-[#CCFF00] uppercase">VLC / Default</span>
               </button>
             </div>
           )}
@@ -690,7 +690,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                   </div>
                 </div>
 
-                {/* External Player (VLC / MX Player) */}
+                {/* External Player (VLC / Default Player) */}
                 {onOpenExternalPlayer && (
                   <div className="pt-2 border-t border-white/10">
                     <button
@@ -704,7 +704,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                         <ExternalLink className="w-3.5 h-3.5 text-[#CCFF00]" />
                         <span className="text-white font-black text-xs">External Player</span>
                       </span>
-                      <span className="text-[9px] font-mono font-black text-[#CCFF00] uppercase">VLC / MX</span>
+                      <span className="text-[9px] font-mono font-black text-[#CCFF00] uppercase">VLC / Default</span>
                     </button>
                   </div>
                 )}

@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { PlayableAsset } from '../../types/media';
 import { PlaybackControls } from './PlaybackControls';
-import { ExternalPlayerModal } from './ExternalPlayerModal';
+import { openInExternalPlayer } from '../../services/externalPlayerService';
 import { StorageService } from '../../services/storage';
 import { getTitleLogo, getTmdbImageUrl } from '../../services/tmdb';
 import { Button } from '../ui/Button';
@@ -65,7 +65,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const [isBuffering, setIsBuffering] = useState(true);
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [showExternalPlayerModal, setShowExternalPlayerModal] = useState(false);
 
   // Subtitles
   const [currentSubtitle, setCurrentSubtitle] = useState<string | null>(null);
@@ -1432,7 +1431,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           audioTracks={availableAudioTracks}
           currentAudioTrack={selectedAudioTrack}
           onAudioTrackChange={handleAudioTrackChange}
-          onOpenExternalPlayer={() => setShowExternalPlayerModal(true)}
+          onOpenExternalPlayer={() => {
+            const streamUrl = activeSource?.url || '';
+            if (streamUrl) {
+              openInExternalPlayer(streamUrl, asset.cleanTitle || asset.title);
+            }
+          }}
           onNextEpisode={onNextEpisode}
           hasNextEpisode={hasNextEpisode}
           onPreviousEpisode={onPreviousEpisode}
@@ -1440,14 +1444,6 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           onMenuOpenChange={setIsMenuOpen}
         />
       </div>
-
-      {/* External Player Modal */}
-      <ExternalPlayerModal
-        isOpen={showExternalPlayerModal}
-        onClose={() => setShowExternalPlayerModal(false)}
-        streamUrl={activeSource?.url || ''}
-        title={asset.cleanTitle || asset.title}
-      />
 
     </div>
   );
