@@ -59,6 +59,10 @@ android/local.properties
 android/app/src/main/assets/
 scoopplus_*.png
 
+# Tauri application builds
+src-tauri/target/
+src-tauri/gen/
+
 
 
 
