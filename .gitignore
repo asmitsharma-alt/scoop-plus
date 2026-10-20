@@ -51,6 +51,13 @@ desktop-dist/
 desktop/bin/
 desktop/obj/
 
+# Android application builds
+android-dist/
+android/.gradle/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/web/
+
 
 
 

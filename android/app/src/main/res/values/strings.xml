@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Scoop+</string>
+    <string name="vlc_package_name">org.videolan.vlc</string>
+</resources>

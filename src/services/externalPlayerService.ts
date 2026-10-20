@@ -35,6 +35,12 @@ export function openInExternalPlayer(streamUrl: string, title: string = 'Stream'
 
   // 2. Android: Priority VLC, fallback to default video player / stream URL
   if (isAndroid) {
+    // If running inside Scoop+ native Android App, call direct native bridge
+    if (typeof (window as any).AndroidBridge?.openInExternalPlayer === 'function') {
+      (window as any).AndroidBridge.openInExternalPlayer(cleanUrl, title);
+      return { success: true, method: 'android_bridge_vlc' };
+    }
+
     const noProto = cleanUrl.replace(/^https?:\/\//, '');
 
     // Priority 1: Android Intent targeting VLC specifically
