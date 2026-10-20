@@ -1,0 +1,24 @@
+<Window x:Class="ScoopPlus.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Scoop+ - Unlimited Anime &amp; Movies"
+        Height="760" Width="1280"
+        MinHeight="600" MinWidth="900"
+        WindowStartupLocation="CenterScreen"
+        Background="#0d0d0f">
+    <Grid Background="#0d0d0f">
+        <!-- Native Hardware-Accelerated LibVLC Video Engine (D3D11 / Zero Web Codec Restriction) -->
+        <vlc:VideoView x:Name="VlcPlayer"
+                       HorizontalAlignment="Stretch"
+                       VerticalAlignment="Stretch"
+                       Visibility="Visible" />
+
+        <!-- Microsoft Edge WebView2 React OTT Interface (Transparent Over Native Surface) -->
+        <wv2:WebView2 x:Name="WebBrowser"
+                      HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch"
+                      DefaultBackgroundColor="Transparent" />
+    </Grid>
+</Window>

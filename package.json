@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node scripts/verify-ott.cjs"
+    "test": "node scripts/verify-ott.cjs",
+    "desktop:run": "dotnet run --project desktop/ScoopPlus.csproj",
+    "desktop:build": "npm run build && dotnet publish desktop/ScoopPlus.csproj -c Release -r win-x64 --self-contained false -o desktop-dist"
   },
   "dependencies": {
     "clsx": "^2.1.1",

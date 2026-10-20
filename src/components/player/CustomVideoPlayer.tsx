@@ -11,6 +11,7 @@ import { PlaybackControls } from './PlaybackControls';
 import { openInExternalPlayer } from '../../services/externalPlayerService';
 import { StorageService } from '../../services/storage';
 import { getTitleLogo, getTmdbImageUrl } from '../../services/tmdb';
+import { isDesktopApp, desktopPlayer, subscribeToDesktopEvents } from '../../services/desktopBridge';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 
@@ -126,9 +127,16 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     };
   }, [asset.id, asset.tmdbId, asset.mediaType, asset.logoUrl, asset.logoPath]);
 
-  // Multiple Audio Tracks (Direct Edge CDN Hindi Audio Track)
+  // Desktop Mode Detection (Windows .NET 8 / LibVLC Engine)
+  const isDesktop = useMemo(() => isDesktopApp(), []);
+  const [desktopTracks, setDesktopTracks] = useState<{ index: number; label: string; language: string }[]>([]);
+
+  // Multiple Audio Tracks (Direct Edge CDN Hindi Audio Track or Native LibVLC Multi-Audio)
   const [selectedAudioTrack, setSelectedAudioTrack] = useState<number>(asset.hindiAudioUrl ? 1 : 0);
   const availableAudioTracks = useMemo(() => {
+    if (isDesktop && desktopTracks.length > 0) {
+      return desktopTracks;
+    }
     if (asset.hindiAudioUrl) {
       return [
         { index: 1, label: 'Hindi (Dub)', language: 'hin' },
@@ -136,7 +144,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       ];
     }
     return [];
-  }, [asset.hindiAudioUrl]);
+  }, [isDesktop, desktopTracks, asset.hindiAudioUrl]);
 
   // Synchronize audio track selection when asset changes
   useEffect(() => {
@@ -146,12 +154,17 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   // Current active audio stream URL (Hindi external track or null)
   const activeAudioUrl = asset.hindiAudioUrl || null;
 
-  // External audio is active when Hindi audio is present and user selected track 1
-  const isExternalAudioActive = Boolean(activeAudioUrl && selectedAudioTrack === 1);
+  // External audio is active when Hindi audio is present and user selected track 1 (web mode only)
+  const isExternalAudioActive = Boolean(!isDesktop && activeAudioUrl && selectedAudioTrack === 1);
 
   const handleAudioTrackChange = (newTrackIndex: number) => {
     if (newTrackIndex === selectedAudioTrack) return;
     setSelectedAudioTrack(newTrackIndex);
+
+    if (isDesktop) {
+      desktopPlayer.setAudioTrack(newTrackIndex);
+      return;
+    }
     const audio = audioRef.current;
     const video = videoRef.current;
     if (!video) return;
@@ -230,8 +243,94 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     ? (asset.sources[sourceIndex] || asset.sources[0]) 
     : null;
 
-  // 1. Initialize Player & Stream
+  // 0. Desktop LibVLC Player Lifecycle (Windows .NET 8 / LibVLC Engine)
   useEffect(() => {
+    if (!isDesktop || !activeSource || !asset.hasFullStream) return;
+
+    setIsBuffering(true);
+    setPlaybackError(null);
+
+    const savedProgress = StorageService.getProgress(
+      asset.tmdbId,
+      asset.mediaType,
+      asset.seasonNumber,
+      asset.episodeNumber
+    );
+
+    // Initial play command to native host
+    desktopPlayer.play(activeSource.url, asset.title, savedProgress?.currentTime);
+
+    const unsubscribe = subscribeToDesktopEvents((evt) => {
+      switch (evt.type) {
+        case 'TIME_UPDATE':
+          if (typeof evt.currentTime === 'number') {
+            setCurrentTime(evt.currentTime);
+          }
+          if (typeof evt.duration === 'number' && evt.duration > 0) {
+            setDuration(evt.duration);
+          }
+          break;
+
+        case 'AUDIO_TRACKS':
+          if (evt.tracks && evt.tracks.length > 0) {
+            const mapped = evt.tracks.map((t) => ({
+              index: t.id,
+              label: t.label,
+              language: t.label.toLowerCase().includes('hin') ? 'hin' : 'jpn'
+            }));
+            setDesktopTracks(mapped);
+            if (typeof evt.currentTrack === 'number') {
+              setSelectedAudioTrack(evt.currentTrack);
+            }
+          }
+          break;
+
+        case 'BUFFERING':
+          setIsBuffering(Boolean(evt.isBuffering));
+          break;
+
+        case 'PLAYING':
+          setIsPlaying(true);
+          setIsBuffering(false);
+          break;
+
+        case 'PAUSED':
+          setIsPlaying(false);
+          break;
+
+        case 'STOPPED':
+          setIsPlaying(false);
+          break;
+
+        case 'ENDED':
+          setIsPlaying(false);
+          if (autoPlayNext && hasNextEpisode && onNextEpisode) {
+            onNextEpisode();
+          }
+          break;
+
+        case 'FULLSCREEN_CHANGED':
+          if (typeof evt.isFullscreen === 'boolean') {
+            setIsFullscreen(evt.isFullscreen);
+          }
+          break;
+
+        case 'ERROR':
+          setIsBuffering(false);
+          setPlaybackError(evt.message || 'Error occurred in native playback engine');
+          break;
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      desktopPlayer.stop();
+    };
+  }, [isDesktop, activeSource?.url, asset.id, autoPlayNext, hasNextEpisode, onNextEpisode]);
+
+  // 1. Initialize Player & Stream (Web fallback for standard browsers)
+  useEffect(() => {
+    if (isDesktop) return; // Managed by native LibVLC engine on Windows desktop!
     const video = videoRef.current;
     if (!video || !activeSource || !asset.hasFullStream) return;
 
@@ -598,6 +697,17 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   // Playback Control Handlers
   const togglePlay = () => {
     lastTogglePlayTimeRef.current = Date.now();
+    if (isDesktop) {
+      if (isPlaying) {
+        desktopPlayer.pause();
+        setIsPlaying(false);
+      } else {
+        desktopPlayer.resume();
+        setIsPlaying(true);
+      }
+      resetControlsTimeout();
+      return;
+    }
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video) return;
@@ -651,6 +761,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   };
 
   const handleSeek = (newTime: number) => {
+    if (isDesktop) {
+      desktopPlayer.seek(newTime);
+      setCurrentTime(newTime);
+      resetControlsTimeout();
+      return;
+    }
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video) return;
@@ -663,6 +779,14 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   };
 
   const skipSeconds = (seconds: number) => {
+    if (isDesktop) {
+      const maxDur = (duration && isFinite(duration) && duration > 0) ? duration : 6000;
+      const target = Math.max(0, Math.min(maxDur, currentTime + seconds));
+      desktopPlayer.seek(target);
+      setCurrentTime(target);
+      resetControlsTimeout();
+      return;
+    }
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video) return;
@@ -738,6 +862,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   };
 
   const handleVolumeChange = (vol: number) => {
+    if (isDesktop) {
+      setVolume(vol);
+      setIsMuted(vol === 0);
+      desktopPlayer.setVolume(vol);
+      return;
+    }
     const video = videoRef.current;
     const audio = audioRef.current;
     if (video) {
@@ -754,6 +884,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   };
 
   const toggleMute = () => {
+    if (isDesktop) {
+      const nextMuted = !isMuted;
+      setIsMuted(nextMuted);
+      desktopPlayer.setVolume(nextMuted ? 0 : (volume || 0.5));
+      return;
+    }
     const video = videoRef.current;
     const audio = audioRef.current;
     if (isMuted) {
@@ -785,6 +921,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   };
 
   const handleSpeedChange = (speed: number) => {
+    if (isDesktop) {
+      setPlaybackSpeed(speed);
+      desktopPlayer.setRate(speed);
+      return;
+    }
     const video = videoRef.current;
     if (video) {
       video.playbackRate = speed;
@@ -796,6 +937,10 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   };
 
   const toggleFullscreen = () => {
+    if (isDesktop) {
+      desktopPlayer.toggleFullscreen();
+      return;
+    }
     if (!containerRef.current) return;
     if (!document.fullscreenElement) {
       containerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {
@@ -1043,19 +1188,21 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       }
       className={`relative w-full overflow-hidden select-none transition-all duration-300 ${
         isFullscreen
-          ? 'fixed inset-0 z-50 bg-black flex items-center justify-center'
+          ? `fixed inset-0 z-50 ${isDesktop ? 'bg-transparent' : 'bg-black'} flex items-center justify-center`
           : embedded
-          ? 'bg-black rounded-2xl sm:rounded-3xl border-3 border-black shadow-[6px_6px_0px_#000] flex items-center justify-center mx-auto'
-          : 'fixed inset-0 z-50 bg-black flex items-center justify-center'
+          ? `${isDesktop ? 'bg-transparent' : 'bg-black'} rounded-2xl sm:rounded-3xl border-3 border-black shadow-[6px_6px_0px_#000] flex items-center justify-center mx-auto`
+          : `fixed inset-0 z-50 ${isDesktop ? 'bg-transparent' : 'bg-black'} flex items-center justify-center`
       } ${!showControls && isPlaying ? 'cursor-none' : ''}`}
     >
-      {/* Native HTML5 Video Element */}
+      {/* Native HTML5 Video Element (Web fallback; bypassed in desktop mode) */}
       <video
         ref={videoRef}
         playsInline
         preload="auto"
         muted={isExternalAudioActive || isMuted}
-        className="w-full h-full object-contain cursor-pointer transition-all duration-150"
+        className={`w-full h-full object-contain cursor-pointer transition-all duration-150 ${
+          isDesktop ? 'opacity-0 pointer-events-none' : ''
+        }`}
         onTimeUpdate={() => {
           if (videoRef.current) {
             const vTime = videoRef.current.currentTime;
@@ -1159,8 +1306,8 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         ))}
       </video>
 
-      {/* Hidden Separate Audio Stream for Hybrid Audio Engine */}
-      {activeAudioUrl && (
+      {/* Hidden Separate Audio Stream for Hybrid Audio Engine (Web fallback only) */}
+      {!isDesktop && activeAudioUrl && (
         <audio
           ref={audioRef}
           src={activeAudioUrl}
