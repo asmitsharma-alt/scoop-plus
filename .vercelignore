@@ -1,0 +1,14 @@
+/desktop/
+/desktop-dist/
+/android/
+/android-dist/
+/src-tauri/
+/.playwright-cli/
+/scripts/
+/scratch/
+*.apk
+*.exe
+*.mkv
+*.mp4
+*.zip
+catalog_audit_results.json
