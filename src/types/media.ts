@@ -81,6 +81,8 @@ export interface CatalogEpisode {
   sizeGb?: number;
   fileId: string;
   streamUrl: string;
+  directStreamUrl?: string;
+  catalystKey?: string;
   isMovie: boolean;
   posterUrl?: string;
   poster?: string;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Film, Search, Bookmark, Play, Tv } from 'lucide-react';
+import { Film, Search, Bookmark, Play, Tv, RefreshCw } from 'lucide-react';
 import { Badge } from '../ui/Badge';
 
 export type NavRoute = 'home' | 'movies' | 'tv' | 'search' | 'watchlist';
@@ -9,13 +9,17 @@ interface NavbarProps {
   onRouteChange: (route: NavRoute) => void;
   watchlistCount: number;
   onOpenSearch: () => void;
+  isSyncing?: boolean;
+  onSyncCatalog?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentRoute,
   onRouteChange,
   watchlistCount,
-  onOpenSearch
+  onOpenSearch,
+  isSyncing = false,
+  onSyncCatalog
 }) => {
   return (
     <header className="sticky top-0 z-40 bg-[#0a0b0f]/95 backdrop-blur-md border-b-2 border-black/80 px-4 lg:px-8 py-3.5 transition-colors">
@@ -109,8 +113,25 @@ export const Navbar: React.FC<NavbarProps> = ({
           </button>
         </nav>
 
-        {/* Search Trigger */}
+        {/* Search & Catalog Sync Triggers */}
         <div className="flex items-center gap-2.5">
+          {onSyncCatalog && (
+            <button
+              onClick={onSyncCatalog}
+              disabled={isSyncing}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-bold border-2 border-black transition-all cursor-pointer select-none ${
+                isSyncing 
+                  ? 'bg-[#FFD600] text-black shadow-[2px_2px_0px_#000] opacity-80' 
+                  : 'bg-[#131722] hover:bg-[#1a2030] text-slate-300 hover:text-white hover:border-white/40 shadow-[3px_3px_0px_#000]'
+              }`}
+              title="Sync catalog with Stratus Cloud (SWR)"
+              aria-label="Sync catalog with Stratus Cloud"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#CCFF00] ${isSyncing ? 'animate-spin' : ''}`} />
+              <span className="hidden md:inline font-mono">{isSyncing ? 'Syncing...' : 'Sync'}</span>
+            </button>
+          )}
+
           <button
             onClick={onOpenSearch}
             className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#131722] hover:bg-[#1a2030] text-slate-300 border-2 border-black shadow-[3px_3px_0px_#000] cursor-pointer hover:border-white/40 transition-all text-xs font-bold"

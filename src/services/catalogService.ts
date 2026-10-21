@@ -4,37 +4,383 @@ import {
   CatalogSeason, 
   CatalogEpisode, 
   FullCatalog, 
-  PlayableAsset 
+  PlayableAsset,
+  PlayableSource
 } from '../types/media';
 import { TmdbMediaItem } from '../types/tmdb';
-
-const catalog = rawCatalog as unknown as FullCatalog;
-const cfProxy = (import.meta.env?.VITE_CLOUDFLARE_PROXY_URL as string) || 'https://cinestream-proxy.asmit-sharma.workers.dev';
-
+import { CatalogCache } from './catalogCache';
 
 /**
- * High Performance Catalog Service for the 3,557 JSON Video Assets
+ * Backend Proxy URL (Zoho Catalyst AppSail)
+ */
+export const SERVER_PROXY_URL = 
+  (import.meta.env?.VITE_SERVER_PROXY_URL as string) ||
+  (import.meta.env?.VITE_CLOUDFLARE_PROXY_URL as string) || 
+  'https://cartoon-server-50046883835.development.catalystappsail.in';
+
+// In-memory catalog state (initialized synchronously with raw bundled JSON for 0ms cold boot)
+let activeCatalog: FullCatalog = rawCatalog as unknown as FullCatalog;
+
+// Event listeners for reactive state updates across Compose/React UI
+type CatalogListener = (catalog: FullCatalog) => void;
+const listeners: Set<CatalogListener> = new Set();
+let isSyncing = false;
+let isInitialized = false;
+
+interface RemoteShowSummary {
+  id: string;
+  title: string;
+  description?: string;
+  banner?: string;
+  seasons: { name: string; episode_count: number }[];
+}
+
+interface RemoteEpisodeItem {
+  id?: string;
+  title: string;
+  filename?: string;
+  episode_number?: number;
+  movie_number?: number;
+  key?: string;
+  stream_url?: string;
+  size_mb?: string;
+}
+
+interface RemoteShowDetails {
+  id: string;
+  title: string;
+  description?: string;
+  banner?: string;
+  poster?: string;
+  rating?: number;
+  year?: string;
+  seasons?: Record<string, RemoteEpisodeItem[]>;
+  error?: string;
+}
+
+/**
+ * High Performance Catalog Service for the 3,600+ Video Assets
+ * Features Stale-While-Revalidate (SWR) auto-updating & Catalyst AppSail proxy streaming.
  */
 export class CatalogService {
   /**
-   * Get all 6 primary franchises
+   * Subscribe to catalog changes. Returns an unsubscribe cleanup function.
+   */
+  static subscribe(listener: CatalogListener): () => void {
+    listeners.add(listener);
+    // Immediately emit current catalog
+    listener(activeCatalog);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  private static notifyListeners(): void {
+    for (const listener of listeners) {
+      try {
+        listener(activeCatalog);
+      } catch (err) {
+        console.error('CatalogService listener error:', err);
+      }
+    }
+  }
+
+  /**
+   * Get the current active catalog snapshot
+   */
+  static getCurrentCatalog(): FullCatalog {
+    return activeCatalog;
+  }
+
+  /**
+   * Check whether a background sync is currently running
+   */
+  static isSyncingCatalog(): boolean {
+    return isSyncing;
+  }
+
+  /**
+   * Initialize Catalog Service:
+   * 1. 0ms Cold Boot: Instantly available via bundled JSON.
+   * 2. Hydrate from IndexedDB if a cached version exists.
+   * 3. SWR: Perform lightweight background check against /api/catalog/version.
+   * 4. Attach window focus / visibility change listeners for automatic re-checks.
+   */
+  static async init(): Promise<void> {
+    if (isInitialized) return;
+    isInitialized = true;
+
+    // 1. Try to hydrate from IndexedDB cache
+    try {
+      const cached = await CatalogCache.getCachedCatalog();
+      if (cached && cached.franchises && cached.franchises.length > 0) {
+        activeCatalog = cached;
+        this.notifyListeners();
+        console.log(`[AutoCatalog] Hydrated from IndexedDB cache (v${cached.version || 'unknown'}) with ${cached.totalEpisodes} episodes.`);
+      }
+    } catch (err) {
+      console.warn('[AutoCatalog] Error hydrating cached catalog:', err);
+    }
+
+    // 2. Attach lifecycle listeners for automatic revalidation
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', () => {
+        this.checkAndUpdateCatalog(false);
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          this.checkAndUpdateCatalog(false);
+        }
+      });
+    }
+
+    // 3. Trigger initial SWR check
+    this.checkAndUpdateCatalog(false);
+  }
+
+  /**
+   * Stale-While-Revalidate (SWR) check and update
+   * @param force If true, bypasses version check and forces re-download
+   */
+  static async checkAndUpdateCatalog(force: boolean = false): Promise<boolean> {
+    if (isSyncing) return false;
+    isSyncing = true;
+
+    try {
+      const localVersion = CatalogCache.getLocalCatalogVersion() || activeCatalog.version || '';
+      console.log(`[AutoCatalog] Checking remote catalog version (local: ${localVersion}, force: ${force})...`);
+
+      // 1. Lightweight remote version check (~100 bytes)
+      const versionRes = await fetch(`${SERVER_PROXY_URL}/api/catalog/version`, {
+        headers: { Accept: 'application/json' },
+        cache: 'no-store'
+      });
+
+      if (!versionRes.ok) {
+        console.warn(`[AutoCatalog] Version check failed with HTTP ${versionRes.status}`);
+        return false;
+      }
+
+      const versionData = await versionRes.json();
+      const remoteVersion = String(versionData.version || '');
+
+      // 2. If identical version and not forced, 0 network bandwidth & 0 CPU wasted
+      if (!force && localVersion && remoteVersion === localVersion) {
+        console.log(`[AutoCatalog] Remote version (${remoteVersion}) matches local. 0 bytes downloaded.`);
+        CatalogCache.setCatalogLastSync(Date.now());
+        return false;
+      }
+
+      console.log(`[AutoCatalog] Version changed (${localVersion} -> ${remoteVersion}). Fetching full catalog...`);
+
+      // 3. Fetch summary catalog with ETag header
+      const cachedEtag = CatalogCache.getCatalogEtag() || (localVersion ? `cat-${localVersion}` : undefined);
+      const catalogHeaders: HeadersInit = { Accept: 'application/json' };
+      if (cachedEtag && !force) {
+        catalogHeaders['If-None-Match'] = cachedEtag;
+      }
+
+      const catalogRes = await fetch(`${SERVER_PROXY_URL}/api/catalog`, {
+        headers: catalogHeaders
+      });
+
+      if (catalogRes.status === 304) {
+        console.log('[AutoCatalog] Server returned 304 Not Modified. Catalog unchanged.');
+        CatalogCache.setLocalCatalogVersion(remoteVersion);
+        CatalogCache.setCatalogLastSync(Date.now());
+        return false;
+      }
+
+      if (!catalogRes.ok) {
+        console.warn(`[AutoCatalog] Catalog fetch failed with HTTP ${catalogRes.status}`);
+        return false;
+      }
+
+      const newEtag = catalogRes.headers.get('etag') || undefined;
+      const catalogData = await catalogRes.json();
+      const remoteShows: RemoteShowSummary[] = catalogData.shows || [];
+
+      // 4. Concurrently fetch full episode details for all shows
+      const showFetchPromises = remoteShows.map(async (show) => {
+        try {
+          const detailRes = await fetch(`${SERVER_PROXY_URL}/api/show/${encodeURIComponent(show.id)}`);
+          if (!detailRes.ok) return null;
+          const detail: RemoteShowDetails = await detailRes.json();
+          if (detail.error || !detail.seasons) return null;
+          return detail;
+        } catch (err) {
+          console.warn(`[AutoCatalog] Failed to fetch details for show ${show.id}:`, err);
+          return null;
+        }
+      });
+
+      const showDetailsResults = await Promise.all(showFetchPromises);
+      const validShowDetails = showDetailsResults.filter((d): d is RemoteShowDetails => d !== null);
+
+      // 5. Merge server shows into existing catalog while preserving rich metadata (posters, TMDB, colors)
+      const franchiseMap: Record<string, string> = {
+        'doraemon-movies': 'doraemon_movies',
+        'doraemon': 'doraemon',
+        'shinchan': 'shinchan',
+        'pokemon': 'pokemon',
+        'oggy': 'oggy',
+        'chhota-bheem': 'chhotabheem',
+        'luckyman': 'luckyman'
+      };
+
+      const updatedFranchises = [...activeCatalog.franchises];
+
+      for (const showDetail of validShowDetails) {
+        const targetFranchiseId = franchiseMap[showDetail.id] || showDetail.id.replace(/-/g, '_');
+        let existingFranchise = updatedFranchises.find(f => f.id === targetFranchiseId || f.id === showDetail.id);
+
+        if (!existingFranchise) {
+          // Create new franchise entry
+          existingFranchise = {
+            id: targetFranchiseId,
+            name: showDetail.title,
+            mediaType: showDetail.id.includes('movie') ? 'movie' : 'tv',
+            tmdbId: 90000 + updatedFranchises.length,
+            rating: showDetail.rating || 8.0,
+            year: showDetail.year || '2024',
+            tagline: showDetail.description?.slice(0, 100) || '',
+            overview: showDetail.description || '',
+            badge: 'HD STREAM',
+            accentColor: '#CCFF00',
+            posterPath: showDetail.poster || showDetail.banner || '',
+            backdropPath: showDetail.banner || '',
+            totalEpisodes: 0,
+            seasons: []
+          };
+          updatedFranchises.push(existingFranchise);
+        }
+
+        // Build updated seasons for this franchise
+        const seasonEntries = Object.entries(showDetail.seasons || {});
+        const newSeasons: CatalogSeason[] = [];
+
+        seasonEntries.forEach(([seasonName, epList], sIdx) => {
+          const seasonNumMatch = seasonName.match(/\d+/);
+          const seasonNum = seasonNumMatch ? parseInt(seasonNumMatch[0], 10) : (sIdx + 1);
+          const seasonId = `${existingFranchise!.id}_s${seasonNum}`;
+
+          // Find existing season to preserve any existing artwork or clean titles
+          const existingSeason = existingFranchise!.seasons.find(s => s.seasonNumber === seasonNum || s.name === seasonName);
+
+          const episodes: CatalogEpisode[] = epList.map((remoteEp, epIdx) => {
+            const epNum = remoteEp.episode_number || (epIdx + 1);
+            const epId = remoteEp.id || `${existingFranchise!.id}_s${seasonNum}_e${epNum}`;
+
+            // Normalize Stream URL through Catalyst AppSail proxy
+            const normalizedStreamUrl = remoteEp.key
+              ? `${SERVER_PROXY_URL}/api/stream?key=${encodeURIComponent(remoteEp.key)}`
+              : (remoteEp.stream_url || '');
+
+            const existingEp = existingSeason?.episodes.find(e => 
+              e.id === epId || 
+              (e.filename && remoteEp.filename && e.filename === remoteEp.filename) ||
+              e.episodeNumber === epNum
+            );
+
+            return {
+              id: existingEp?.id || epId,
+              title: remoteEp.title || existingEp?.title || `Episode ${epNum}`,
+              cleanTitle: existingEp?.cleanTitle || remoteEp.title.replace(/raretoonsindia|amzn|web|hindi/gi, '').trim(),
+              seasonNumber: seasonNum,
+              episodeNumber: epNum,
+              filename: remoteEp.filename || existingEp?.filename || '',
+              sizeMb: remoteEp.size_mb ? parseFloat(remoteEp.size_mb) : (existingEp?.sizeMb || 0),
+              fileId: existingEp?.fileId || '',
+              streamUrl: normalizedStreamUrl || existingEp?.streamUrl || '',
+              directStreamUrl: normalizedStreamUrl || existingEp?.directStreamUrl,
+              catalystKey: remoteEp.key || existingEp?.catalystKey,
+              isMovie: existingFranchise!.mediaType === 'movie' || remoteEp.movie_number != null || Boolean(existingEp?.isMovie),
+              posterUrl: existingEp?.posterUrl || existingEp?.poster || existingFranchise!.posterPath,
+              backdropUrl: existingEp?.backdropUrl || existingEp?.backdrop || existingFranchise!.backdropPath,
+              hindiAudioFileId: existingEp?.hindiAudioFileId,
+              logoUrl: existingEp?.logoUrl || existingFranchise!.logoUrl,
+              logoPath: existingEp?.logoPath
+            };
+          });
+
+          newSeasons.push({
+            id: seasonId,
+            name: seasonName,
+            seasonNumber: seasonNum,
+            isMovie: existingFranchise!.mediaType === 'movie',
+            episodes
+          });
+        });
+
+        // Update franchise seasons & total episodes
+        if (newSeasons.length > 0) {
+          existingFranchise.seasons = newSeasons;
+          existingFranchise.totalEpisodes = newSeasons.reduce((sum, s) => sum + s.episodes.length, 0);
+        }
+      }
+
+      // Calculate total counts
+      const totalFranchises = updatedFranchises.length;
+      const totalEpisodes = updatedFranchises.reduce((sum, f) => sum + f.totalEpisodes, 0);
+
+      const newCatalog: FullCatalog = {
+        version: remoteVersion,
+        totalFranchises,
+        totalEpisodes,
+        generatedAt: new Date().toISOString(),
+        franchises: updatedFranchises
+      };
+
+      // 6. Persist to cache & update in-memory state
+      activeCatalog = newCatalog;
+      await CatalogCache.setCachedCatalog(newCatalog);
+      CatalogCache.setLocalCatalogVersion(remoteVersion);
+      CatalogCache.setCatalogLastSync(Date.now());
+      CatalogCache.setCatalogEtag(newEtag || null);
+
+      // 7. Notify reactive listeners and emit event for UI toasts
+      this.notifyListeners();
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('catalog-updated', {
+          detail: {
+            version: remoteVersion,
+            totalEpisodes,
+            showsCount: validShowDetails.length
+          }
+        }));
+      }
+
+      console.log(`[AutoCatalog] Successfully synced catalog to v${remoteVersion} (${totalEpisodes} total episodes).`);
+      return true;
+    } catch (err) {
+      console.error('[AutoCatalog] Error during catalog auto-sync:', err);
+      return false;
+    } finally {
+      isSyncing = false;
+    }
+  }
+
+  /**
+   * Get all primary franchises
    */
   static getAllFranchises(): CatalogFranchise[] {
-    return catalog.franchises;
+    return activeCatalog.franchises;
   }
 
   /**
    * Get franchise by ID ('pokemon', 'doraemon', 'shinchan', 'oggy', 'doraemon_movies', 'chhotabheem')
    */
   static getFranchiseById(id: string): CatalogFranchise | undefined {
-    return catalog.franchises.find(f => f.id === id);
+    return activeCatalog.franchises.find(f => f.id === id);
   }
 
   /**
    * Get franchise by TMDB ID
    */
   static getFranchiseByTmdbId(tmdbId: number): CatalogFranchise | undefined {
-    return catalog.franchises.find(f => f.tmdbId === tmdbId);
+    return activeCatalog.franchises.find(f => f.tmdbId === tmdbId);
   }
 
   /**
@@ -188,7 +534,7 @@ export class CatalogService {
   }
 
   /**
-   * Build direct playable asset with Google Drive stream URL
+   * Build direct playable asset with Zoho Catalyst AppSail proxy streaming & Google Drive fallbacks
    */
   static getPlayableAsset(
     franchiseId: string,
@@ -231,46 +577,57 @@ export class CatalogService {
       episode = targetSeason.episodes[0];
     }
 
-    const isDirectStream = Boolean(
-      episode.streamUrl && 
-      !episode.streamUrl.includes('drive.usercontent.google.com') &&
-      !episode.streamUrl.includes('drive.google.com')
-    );
+    // Resolve High-Speed Stream URL via Catalyst AppSail Proxy
+    let primaryStreamUrl = '';
+    if (episode.catalystKey) {
+      primaryStreamUrl = `${SERVER_PROXY_URL}/api/stream?key=${encodeURIComponent(episode.catalystKey)}`;
+    } else if (episode.streamUrl && episode.streamUrl.includes('catalystappsail.in')) {
+      primaryStreamUrl = episode.streamUrl;
+    } else if (episode.streamUrl && episode.streamUrl.includes('workers.dev')) {
+      // Replace legacy cloudflare proxy with Catalyst AppSail
+      primaryStreamUrl = episode.fileId 
+        ? `${SERVER_PROXY_URL}/stream?id=${episode.fileId}`
+        : episode.streamUrl;
+    } else if (episode.streamUrl && !episode.streamUrl.includes('drive.google.com') && !episode.streamUrl.includes('drive.usercontent')) {
+      primaryStreamUrl = episode.streamUrl;
+    }
 
-    const directGdriveUrl = episode.streamUrl || (
-      episode.fileId 
-        ? `https://drive.usercontent.google.com/download?id=${episode.fileId}&export=download&confirm=t` 
-        : ''
-    );
+    const proxyFileUrl = episode.fileId 
+      ? `${SERVER_PROXY_URL}/stream?id=${episode.fileId}` 
+      : '';
 
-    const cloudflareUrl = episode.fileId 
-      ? `${cfProxy}/stream?id=${episode.fileId}` 
-      : directGdriveUrl;
+    const directGdriveUrl = episode.fileId 
+      ? `https://drive.usercontent.google.com/download?id=${episode.fileId}&export=download&confirm=t` 
+      : (episode.streamUrl && (episode.streamUrl.includes('drive.google.com') || episode.streamUrl.includes('drive.usercontent')) ? episode.streamUrl : '');
 
-    const sources = [];
-    if (isDirectStream && episode.streamUrl) {
+    const sources: PlayableSource[] = [];
+
+    // 1. Primary Catalyst AppSail Proxy Stream (Supports HTTP 206 Partial Content, CORS *, 0ms buffer)
+    if (primaryStreamUrl) {
       sources.push({
-        url: episode.streamUrl,
+        url: primaryStreamUrl,
         type: 'mp4' as const,
         quality: episode.sizeMb ? `High-Speed Stream (${episode.sizeMb}MB)` : 'High-Speed Stream (1080p)',
         isAuthorized: true
       });
     }
 
-    if (cloudflareUrl && (!isDirectStream || cloudflareUrl !== episode.streamUrl)) {
+    // 2. Secondary AppSail Proxy Stream by File ID (if different)
+    if (proxyFileUrl && proxyFileUrl !== primaryStreamUrl) {
       sources.push({
-        url: cloudflareUrl,
+        url: proxyFileUrl,
         type: 'mp4' as const,
         quality: episode.sizeMb ? `High-Speed Stream (${episode.sizeMb}MB)` : 'High-Speed Stream (1080p)',
         isAuthorized: true
       });
     }
 
-    if (directGdriveUrl && !isDirectStream && directGdriveUrl !== cloudflareUrl) {
+    // 3. Fallback: Direct Google Drive Origin
+    if (directGdriveUrl && directGdriveUrl !== primaryStreamUrl && directGdriveUrl !== proxyFileUrl) {
       sources.push({
         url: directGdriveUrl,
         type: 'mp4' as const,
-        quality: 'Direct Google Drive Origin',
+        quality: 'Direct Origin (Fallback)',
         isAuthorized: true
       });
     }
@@ -289,9 +646,9 @@ export class CatalogService {
         ? epTitle
         : `${franchise.name}: ${epTitle}`;
 
-    // Direct Cloudflare CDN stream for titles with separate audio track
+    // Separate audio track stream URL via Catalyst proxy
     const hindiAudioUrl = episode.hindiAudioFileId
-      ? `${cfProxy}/stream?id=${episode.hindiAudioFileId}`
+      ? `${SERVER_PROXY_URL}/stream?id=${episode.hindiAudioFileId}`
       : undefined;
 
     return {
@@ -306,7 +663,7 @@ export class CatalogService {
       backdropPath: episode.backdropPath || episode.backdropUrl || episode.backdrop || franchise.backdropPath,
       seasonNumber: episode.seasonNumber,
       episodeNumber: episode.episodeNumber,
-      hasFullStream: Boolean(cloudflareUrl || directGdriveUrl),
+      hasFullStream: sources.length > 0,
       fileId: episode.fileId,
       hindiAudioFileId: episode.hindiAudioFileId,
       hindiAudioUrl,
@@ -337,7 +694,7 @@ export class CatalogService {
   }
 
   /**
-   * High speed search across all 3,557 video assets
+   * High speed search across all video assets
    */
   static search(query: string, limit = 50): {
     franchise: CatalogFranchise;
@@ -356,7 +713,7 @@ export class CatalogService {
     // Check query tokens
     const tokens = cleanQ.split(/\s+/).filter(Boolean);
 
-    for (const franchise of catalog.franchises) {
+    for (const franchise of activeCatalog.franchises) {
       const franchiseMatches = tokens.every(t => 
         franchise.name.toLowerCase().includes(t) || 
         franchise.id.toLowerCase().includes(t)
@@ -420,8 +777,8 @@ export class CatalogService {
       };
     }
     return {
-      franchise: catalog.franchises[0],
-      episode: catalog.franchises[0].seasons[0].episodes[0]
+      franchise: activeCatalog.franchises[0],
+      episode: activeCatalog.franchises[0].seasons[0].episodes[0]
     };
   }
 }

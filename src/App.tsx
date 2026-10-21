@@ -14,6 +14,7 @@ import {
 import { TmdbService, getTmdbImageUrl } from './services/tmdb';
 import { StorageService } from './services/storage';
 import { CatalogService } from './services/catalogService';
+import { useCatalog } from './hooks/useCatalog';
 import { getPlayableAssetForTitle } from './data/mediaCatalog';
 
 // UI & Layout Components
@@ -38,10 +39,8 @@ export default function App() {
   // Navigation Route
   const [currentRoute, setCurrentRoute] = useState<NavRoute>('home');
 
-  // JSON Catalog Data
-  const franchises = useMemo(() => CatalogService.getAllFranchises(), []);
-  const curatedRails = useMemo(() => CatalogService.getCuratedRails(), []);
-  const featuredHero = useMemo(() => CatalogService.getFeaturedHero(), []);
+  // Auto-Updating Catalog Data (SWR with IndexedDB & AppSail Proxy)
+  const { franchises, curatedRails, featuredHero, isSyncing, syncCatalog } = useCatalog();
 
   // Local Storage State (Watchlist & Continue Watching)
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>(() => StorageService.getWatchlist());
@@ -137,6 +136,23 @@ export default function App() {
       console.warn('URL deep-linking parameter parse error:', err);
     }
   }, [franchises]);
+
+  // 1b-2. Realtime listener for SWR auto-updating catalog notifications
+  useEffect(() => {
+    const handleCatalogUpdated = (e: Event) => {
+      const customEvent = e as CustomEvent<{ version: string; totalEpisodes: number; showsCount: number }>;
+      showToast(
+        'success',
+        'Catalog Auto-Updated',
+        `Catalog synced to v${customEvent.detail?.version || 'latest'} with ${customEvent.detail?.totalEpisodes || '3,600+'} episodes!`
+      );
+    };
+
+    window.addEventListener('catalog-updated', handleCatalogUpdated);
+    return () => {
+      window.removeEventListener('catalog-updated', handleCatalogUpdated);
+    };
+  }, []);
 
   // 1c. Synchronize active player asset with browser URL parameters (supports refresh, deep-linking, and sharing)
   useEffect(() => {
@@ -316,6 +332,15 @@ export default function App() {
             }}
             watchlistCount={watchlist.length}
             onOpenSearch={() => setIsSearchOpen(true)}
+            isSyncing={isSyncing}
+            onSyncCatalog={() => {
+              showToast('info', 'Checking Catalog Updates', 'Connecting to Stratus Cloud server...');
+              syncCatalog(true).then((hasUpdates) => {
+                if (!hasUpdates) {
+                  showToast('info', 'Catalog Up to Date', 'You have the latest episodes and movies.');
+                }
+              });
+            }}
           />
 
           {/* Main Content Router */}
