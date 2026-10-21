@@ -31,13 +31,13 @@ object AppModule {
         @ApplicationContext context: Context
     ): OkHttpClient {
         val cacheDir = File(context.cacheDir, "media_http_cache")
-        val cache = Cache(cacheDir, 100L * 1024 * 1024) // 100 MB disk cache for HTTP
+        val cache = Cache(cacheDir, 250L * 1024 * 1024) // 250 MB disk cache for HTTP
 
         return OkHttpClient.Builder()
             .cache(cache)
-            .connectionPool(ConnectionPool(10, 5, TimeUnit.MINUTES))
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
@@ -50,7 +50,7 @@ object AppModule {
         @ApplicationContext context: Context
     ): SimpleCache {
         val cacheDir = File(context.cacheDir, "media_exo_cache")
-        val evictor = LeastRecentlyUsedCacheEvictor(200L * 1024 * 1024) // 200 MB disk cache
+        val evictor = LeastRecentlyUsedCacheEvictor(500L * 1024 * 1024) // 500 MB disk cache
         val databaseProvider = StandaloneDatabaseProvider(context)
         return SimpleCache(cacheDir, evictor, databaseProvider)
     }

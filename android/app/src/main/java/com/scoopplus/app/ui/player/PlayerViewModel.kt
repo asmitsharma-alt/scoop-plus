@@ -21,6 +21,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultAllocator
 import com.scoopplus.app.data.model.Episode
 import com.scoopplus.app.data.repository.CatalogRepository
 import com.scoopplus.app.data.repository.UserPreferencesRepository
@@ -88,14 +89,16 @@ class PlayerViewModel @Inject constructor(
     private var progressTrackingJob: Job? = null
     private var controlsDismissJob: Job? = null
 
-    // Fine-tuned LoadControl for sub-second TTFF playback on mobile devices
+    // Production OTT LoadControl tuned for smooth, buffer-free playback on mobile networks
     private val loadControl = DefaultLoadControl.Builder()
+        .setAllocator(DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE))
         .setBufferDurationsMs(
-            /* minBufferMs = */ 1500,
-            /* maxBufferMs = */ 6000,
-            /* bufferForPlaybackMs = */ 300,
-            /* bufferForPlaybackAfterRebufferMs = */ 600
+            /* minBufferMs = */ 20_000,
+            /* maxBufferMs = */ 60_000,
+            /* bufferForPlaybackMs = */ 1_500,
+            /* bufferForPlaybackAfterRebufferMs = */ 4_000
         )
+        .setBackBuffer(15_000, false)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
