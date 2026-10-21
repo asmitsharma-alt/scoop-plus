@@ -5,15 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.scoopplus.app.data.model.Episode
 import com.scoopplus.app.data.model.Franchise
 import com.scoopplus.app.data.repository.CatalogRepository
-import com.scoopplus.app.data.repository.ContinueWatchingItem
 import com.scoopplus.app.data.repository.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -26,10 +24,12 @@ data class ContinueWatchingCardModel(
 
 data class HomeUiState(
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val heroEpisode: Episode? = null,
     val isHeroSaved: Boolean = false,
     val franchises: List<Franchise> = emptyList(),
-    val continueWatching: List<ContinueWatchingCardModel> = emptyList()
+    val continueWatching: List<ContinueWatchingCardModel> = emptyList(),
+    val syncMessage: String? = null
 )
 
 @HiltViewModel
@@ -42,31 +42,51 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     init {
-        loadCatalog()
+        observeCatalogFlow()
+        loadInitialCatalog()
         observeContinueWatching()
         observeWatchlist()
+    }
+
+    private fun observeCatalogFlow() {
+        viewModelScope.launch {
+            catalogRepository.observeFranchises().collect { franchises ->
+                if (franchises.isNotEmpty()) {
+                    val hero = _uiState.value.heroEpisode ?: catalogRepository.getFeaturedHero()
+                    _uiState.update { current ->
+                        current.copy(
+                            isLoading = false,
+                            franchises = franchises,
+                            heroEpisode = hero
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadInitialCatalog() {
+        viewModelScope.launch {
+            val list = catalogRepository.getFranchises()
+            val hero = catalogRepository.getFeaturedHero()
+            _uiState.update { current ->
+                current.copy(
+                    isLoading = false,
+                    franchises = list,
+                    heroEpisode = hero
+                )
+            }
+        }
     }
 
     private fun observeWatchlist() {
         viewModelScope.launch {
             userPrefsRepository.watchlistIds.collect { ids ->
                 val heroId = _uiState.value.heroEpisode?.id
-                _uiState.value = _uiState.value.copy(
-                    isHeroSaved = heroId != null && ids.contains(heroId)
-                )
+                _uiState.update { current ->
+                    current.copy(isHeroSaved = heroId != null && ids.contains(heroId))
+                }
             }
-        }
-    }
-
-    private fun loadCatalog() {
-        viewModelScope.launch {
-            val franchises = catalogRepository.getFranchises()
-            val hero = catalogRepository.getFeaturedHero()
-            _uiState.value = _uiState.value.copy(
-                isLoading = false,
-                heroEpisode = hero,
-                franchises = franchises
-            )
         }
     }
 
@@ -87,9 +107,34 @@ class HomeViewModel @Inject constructor(
                         )
                     } else null
                 }
-                _uiState.value = _uiState.value.copy(continueWatching = cardModels)
+                _uiState.update { it.copy(continueWatching = cardModels) }
             }
         }
+    }
+
+    fun refreshCatalog() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshing = true, syncMessage = null) }
+            try {
+                val updated = catalogRepository.syncCatalog(force = true).getOrDefault(false)
+                val msg = if (updated) {
+                    "Catalog updated with new episodes!"
+                } else {
+                    "Catalog is already up to date!"
+                }
+                _uiState.update { it.copy(isRefreshing = false, syncMessage = msg) }
+                delay(3500)
+                _uiState.update { it.copy(syncMessage = null) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isRefreshing = false, syncMessage = "Sync failed: ${e.message}") }
+                delay(3500)
+                _uiState.update { it.copy(syncMessage = null) }
+            }
+        }
+    }
+
+    fun dismissSyncMessage() {
+        _uiState.update { it.copy(syncMessage = null) }
     }
 
     fun toggleWatchlist(episodeId: String) {

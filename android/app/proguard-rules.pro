@@ -32,3 +32,25 @@
 # Hilt & Dagger
 -dontwarn dagger.hilt.**
 -keep class * extends dagger.hilt.android.internal.managers.ViewComponentManager$FragmentContextWrapper { *; }
+
+# Room SQLite
+-keepclassmembers class * extends androidx.room.RoomDatabase {
+    *;
+}
+-dontwarn androidx.room.paging.**
+
+# Retrofit & OkHttp
+-dontwarn retrofit2.**
+-keep class retrofit2.** { *; }
+-keepclassmembers,allowshrinking,allowobfuscation interface * {
+    @retrofit2.http.* <methods>;
+}
+
+# WorkManager & Hilt Work
+-keep class androidx.work.** { *; }
+-dontwarn androidx.work.**
+-keep class androidx.hilt.work.** { *; }
+-keepclassmembers class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+

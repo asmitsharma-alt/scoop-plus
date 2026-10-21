@@ -29,7 +29,30 @@ class BrowseViewModel @Inject constructor(
     val uiState: StateFlow<BrowseUiState> = _uiState.asStateFlow()
 
     init {
+        observeCatalog()
         loadData()
+    }
+
+    private fun observeCatalog() {
+        viewModelScope.launch {
+            catalogRepository.observeFranchises().collect { list ->
+                if (list.isNotEmpty()) {
+                    val currentSelectedId = _uiState.value.selectedFranchiseId
+                    val selected = list.find { it.id == currentSelectedId } ?: list.firstOrNull()
+                    val selectedSeason = selected?.seasons?.find { it.seasonNumber == _uiState.value.selectedSeasonNumber }
+                        ?: selected?.seasons?.firstOrNull()
+                    val episodes = selectedSeason?.episodes.orEmpty()
+
+                    _uiState.value = _uiState.value.copy(
+                        isLoading = false,
+                        franchises = list,
+                        selectedFranchiseId = selected?.id.orEmpty(),
+                        selectedSeasonNumber = selectedSeason?.seasonNumber ?: 1,
+                        displayedEpisodes = episodes
+                    )
+                }
+            }
+        }
     }
 
     private fun loadData() {

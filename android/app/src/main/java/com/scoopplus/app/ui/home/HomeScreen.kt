@@ -1,5 +1,10 @@
 package com.scoopplus.app.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,10 +30,14 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -35,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +57,8 @@ import com.scoopplus.app.data.model.Franchise
 import com.scoopplus.app.ui.components.BrutalBadge
 import com.scoopplus.app.ui.components.BrutalButton
 import com.scoopplus.app.ui.components.BrutalCard
+import com.scoopplus.app.ui.components.brutalBorder
+import com.scoopplus.app.ui.components.brutalShadow
 import com.scoopplus.app.ui.theme.BorderBlack
 import com.scoopplus.app.ui.theme.CyberGold
 import com.scoopplus.app.ui.theme.NeonLime
@@ -53,6 +66,7 @@ import com.scoopplus.app.ui.theme.NeonMint
 import com.scoopplus.app.ui.theme.PastelLilac
 import com.scoopplus.app.ui.theme.ScoopTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -61,92 +75,162 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    if (uiState.isLoading) {
+    val pullRefreshState = rememberPullToRefreshState()
+    if (pullRefreshState.isRefreshing) {
+        LaunchedEffect(true) {
+            viewModel.refreshCatalog()
+        }
+    }
+    LaunchedEffect(uiState.isRefreshing) {
+        if (uiState.isRefreshing) {
+            pullRefreshState.startRefresh()
+        } else {
+            pullRefreshState.endRefresh()
+        }
+    }
+
+    if (uiState.isLoading && uiState.franchises.isEmpty()) {
         Box(
             modifier = modifier
                 .fillMaxSize()
                 .background(ScoopTheme.colors.background),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator(color = NeonLime)
+            CircularProgressIndicator(color = CyberGold)
         }
         return
     }
 
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ScoopTheme.colors.background),
-        contentPadding = PaddingValues(bottom = 96.dp)
+            .background(ScoopTheme.colors.background)
+            .nestedScroll(pullRefreshState.nestedScrollConnection)
     ) {
-        // App Header
-        item(key = "header") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "SCOOP+",
-                    style = ScoopTheme.typography.displayMedium,
-                    color = NeonLime
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                BrutalBadge(text = "OTT", backgroundColor = CyberGold)
-            }
-        }
-
-        // Hero Banner
-        uiState.heroEpisode?.let { hero ->
-            item(key = "hero_banner") {
-                HeroBanner(
-                    hero = hero,
-                    isSaved = uiState.isHeroSaved,
-                    onPlay = { onPlayEpisode(hero.id) },
-                    onSave = { viewModel.toggleWatchlist(hero.id) }
-                )
-            }
-        }
-
-        // Continue Watching Rail
-        if (uiState.continueWatching.isNotEmpty()) {
-            item(key = "continue_watching_rail") {
-                Column(modifier = Modifier.padding(top = 20.dp)) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 96.dp)
+        ) {
+            // App Header
+            item(key = "header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        text = "CONTINUE WATCHING",
-                        style = ScoopTheme.typography.titleLarge,
-                        color = NeonLime,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        text = "SCOOP+",
+                        style = ScoopTheme.typography.displayMedium,
+                        color = NeonLime
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(
-                            items = uiState.continueWatching,
-                            key = { it.episode.id }
-                        ) { item ->
-                            ContinueWatchingCard(
-                                item = item,
-                                onClick = { onPlayEpisode(item.episode.id) }
-                            )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    BrutalBadge(text = "OTT", backgroundColor = CyberGold)
+                }
+            }
+
+            // Hero Banner
+            uiState.heroEpisode?.let { hero ->
+                item(key = "hero_banner") {
+                    HeroBanner(
+                        hero = hero,
+                        isSaved = uiState.isHeroSaved,
+                        onPlay = { onPlayEpisode(hero.id) },
+                        onSave = { viewModel.toggleWatchlist(hero.id) }
+                    )
+                }
+            }
+
+            // Continue Watching Rail
+            if (uiState.continueWatching.isNotEmpty()) {
+                item(key = "continue_watching_rail") {
+                    Column(modifier = Modifier.padding(top = 20.dp)) {
+                        Text(
+                            text = "CONTINUE WATCHING",
+                            style = ScoopTheme.typography.titleLarge,
+                            color = NeonLime,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = uiState.continueWatching,
+                                key = { it.episode.id }
+                            ) { item ->
+                                ContinueWatchingCard(
+                                    item = item,
+                                    onClick = { onPlayEpisode(item.episode.id) }
+                                )
+                            }
                         }
                     }
                 }
             }
+
+            // Franchise Rails
+            items(
+                items = uiState.franchises,
+                key = { it.id }
+            ) { franchise ->
+                FranchiseRail(
+                    franchise = franchise,
+                    onPlayEpisode = onPlayEpisode
+                )
+            }
         }
 
-        // Franchise Rails
-        items(
-            items = uiState.franchises,
-            key = { it.id }
-        ) { franchise ->
-            FranchiseRail(
-                franchise = franchise,
-                onPlayEpisode = onPlayEpisode
-            )
+        // Neo-Brutalist Pull-To-Refresh Indicator with 3dp black border & CyberGold spinner
+        PullToRefreshContainer(
+            state = pullRefreshState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 8.dp)
+                .brutalShadow(offsetX = 3.dp, offsetY = 3.dp, cornerRadius = 8.dp)
+                .brutalBorder(width = 3.dp, cornerRadius = 8.dp, color = BorderBlack),
+            containerColor = Color.White,
+            contentColor = CyberGold
+        )
+
+        // Neo-Brutalist Sync Toast / Notification
+        AnimatedVisibility(
+            visible = uiState.syncMessage != null,
+            enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 16.dp, start = 16.dp, end = 16.dp)
+        ) {
+            uiState.syncMessage?.let { msg ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .brutalShadow(offsetX = 4.dp, offsetY = 4.dp, cornerRadius = 8.dp)
+                        .brutalBorder(width = 3.dp, cornerRadius = 8.dp, color = BorderBlack)
+                        .background(CyberGold, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .clickable { viewModel.dismissSyncMessage() },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = Color.Black,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = msg,
+                        style = ScoopTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Black,
+                        color = Color.Black
+                    )
+                }
+            }
         }
     }
 }
