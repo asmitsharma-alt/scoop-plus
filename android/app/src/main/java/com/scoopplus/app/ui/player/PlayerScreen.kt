@@ -27,7 +27,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
@@ -255,9 +257,27 @@ fun PlayerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val epText = if (ep.isMovie) "MOVIE" else "S${ep.seasonNumber} E${ep.episodeNumber}"
+                            val activeAudioTrack = uiState.audioTracks.firstOrNull { it.isSelected }
+                            val audioLabel = when (activeAudioTrack?.language?.lowercase()) {
+                                "hi", "hin" -> "HINDI DUB"
+                                "ja", "jpn" -> "JAPANESE (ORIG)"
+                                "en", "eng" -> "ENGLISH"
+                                "ta", "tam" -> "TAMIL"
+                                "te", "tel" -> "TELUGU"
+                                else -> if (!activeAudioTrack?.language.isNullOrBlank() && activeAudioTrack?.language != "und") {
+                                    activeAudioTrack!!.language.uppercase()
+                                } else {
+                                    "AUDIO DUB"
+                                }
+                            }
+
                             BrutalBadge(text = epText, backgroundColor = NeonLime)
                             BrutalBadge(text = ep.franchiseName.uppercase(), backgroundColor = CyberGold)
-                            BrutalBadge(text = "HINDI DUB", backgroundColor = NeonMint)
+                            BrutalBadge(
+                                text = audioLabel,
+                                backgroundColor = NeonMint,
+                                modifier = Modifier.clickable { viewModel.setShowAudioSheet(true) }
+                            )
                             BrutalBadge(text = "1080P", backgroundColor = PastelLilac)
                         }
                         Spacer(modifier = Modifier.height(8.dp))
@@ -324,6 +344,30 @@ fun PlayerScreen(
                                 Text(text = "SHARE")
                             }
 
+                            BrutalButton(
+                                onClick = { viewModel.setShowAudioSheet(true) },
+                                modifier = Modifier.weight(1f),
+                                backgroundColor = ScoopTheme.colors.card,
+                                contentColor = TextPrimary
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Audio Language",
+                                    tint = PastelLilac
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                val activeAudio = uiState.audioTracks.firstOrNull { it.isSelected }
+                                val langShort = when (activeAudio?.language?.lowercase()) {
+                                    "hi", "hin" -> "HINDI"
+                                    "ja", "jpn" -> "JAPANESE"
+                                    "en", "eng" -> "ENGLISH"
+                                    "ta", "tam" -> "TAMIL"
+                                    "te", "tel" -> "TELUGU"
+                                    else -> if (!activeAudio?.language.isNullOrBlank() && activeAudio?.language != "und") activeAudio!!.language.uppercase() else "AUDIO"
+                                }
+                                Text(text = langShort)
+                            }
+
                             BrutalChip(
                                 text = if (autoplayEnabled) "AUTOPLAY ON" else "AUTOPLAY OFF",
                                 selected = autoplayEnabled,
@@ -374,29 +418,77 @@ fun PlayerScreen(
         }
     }
 
-    // Audio Selection Bottom Sheet (Derived dynamically from ExoPlayer tracks)
-    if (uiState.showAudioSheet && uiState.audioTracks.size > 1) {
+    // Audio Selection Bottom Sheet (Supports embedded container tracks + preferred language selection)
+    if (uiState.showAudioSheet) {
         BrutalSheet(
             onDismissRequest = { viewModel.setShowAudioSheet(false) },
-            title = "Audio Tracks & Dubs"
+            title = "Audio Tracks & Languages"
         ) {
-            uiState.audioTracks.forEach { track ->
+            if (uiState.audioTracks.isNotEmpty()) {
+                Text(
+                    text = "AVAILABLE STREAM TRACKS",
+                    style = ScoopTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                )
+                uiState.audioTracks.forEach { track ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { viewModel.selectAudioTrack(track) }
+                            .padding(vertical = 12.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = track.label,
+                            style = ScoopTheme.typography.bodyLarge,
+                            color = if (track.isSelected) NeonLime else TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (track.isSelected) {
+                            BrutalBadge(text = "ACTIVE", backgroundColor = NeonLime)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+
+            Text(
+                text = "PREFERRED AUDIO LANGUAGE",
+                style = ScoopTheme.typography.labelSmall,
+                color = TextSecondary,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            val languages = listOf(
+                "hi" to "Hindi (Dub / Default)",
+                "ja" to "Japanese (Original)",
+                "en" to "English",
+                "ta" to "Tamil",
+                "te" to "Telugu"
+            )
+            languages.forEach { (code, name) ->
+                val isSelected = uiState.preferredLanguage.equals(code, ignoreCase = true)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable { viewModel.selectAudioTrack(track) }
-                        .padding(vertical = 12.dp, horizontal = 8.dp),
+                        .clickable { viewModel.setPreferredAudioLanguage(code) }
+                        .padding(vertical = 10.dp, horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = track.label,
-                        style = ScoopTheme.typography.bodyLarge,
-                        color = if (track.isSelected) NeonLime else TextPrimary,
+                        text = name,
+                        style = ScoopTheme.typography.bodyMedium,
+                        color = if (isSelected) CyberGold else TextPrimary,
                         modifier = Modifier.weight(1f)
                     )
-                    if (track.isSelected) {
-                        BrutalBadge(text = "ACTIVE", backgroundColor = NeonLime)
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Selected",
+                            tint = CyberGold
+                        )
                     }
                 }
             }

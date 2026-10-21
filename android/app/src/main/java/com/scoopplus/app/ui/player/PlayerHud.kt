@@ -217,6 +217,31 @@ fun PlayerHud(
                         )
                     )
             ) {
+                // Audio track badge label for HUD buttons
+                val activeTrack = uiState.audioTracks.firstOrNull { it.isSelected }
+                val activeBadge = when (activeTrack?.language?.lowercase()) {
+                    "hi", "hin" -> "HINDI"
+                    "ja", "jpn" -> "JAPANESE"
+                    "en", "eng" -> "ENGLISH"
+                    "ta", "tam" -> "TAMIL"
+                    "te", "tel" -> "TELUGU"
+                    "ml", "mal" -> "MALAYALAM"
+                    else -> if (!activeTrack?.language.isNullOrBlank() && activeTrack?.language != "und") {
+                        activeTrack!!.language.take(6).uppercase()
+                    } else if (uiState.preferredLanguage.isNotBlank()) {
+                        when (uiState.preferredLanguage.lowercase()) {
+                            "hi" -> "HINDI"
+                            "ja" -> "JAPANESE"
+                            "en" -> "ENGLISH"
+                            "ta" -> "TAMIL"
+                            "te" -> "TELUGU"
+                            else -> uiState.preferredLanguage.uppercase()
+                        }
+                    } else {
+                        "AUDIO"
+                    }
+                }
+
                 // Top Bar
                 Row(
                     modifier = Modifier
@@ -258,43 +283,30 @@ fun PlayerHud(
                         )
                     }
 
-                    // Audio Track Pill - Derived dynamically from ExoPlayer tracks (Hidden if <= 1 track)
-                    if (uiState.audioTracks.size > 1) {
-                        val activeTrack = uiState.audioTracks.firstOrNull { it.isSelected }
-                        val activeBadge = when (activeTrack?.language?.lowercase()) {
-                            "hi", "hin" -> "HINDI"
-                            "ja", "jpn" -> "JAPANESE"
-                            "en", "eng" -> "ENGLISH"
-                            "ta", "tam" -> "TAMIL"
-                            "te", "tel" -> "TELUGU"
-                            "ml", "mal" -> "MALAYALAM"
-                            else -> activeTrack?.language?.take(6)?.uppercase() ?: "AUDIO"
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(PastelLilac)
-                                .brutalBorder(width = 1.5.dp, cornerRadius = 4.dp, color = BorderBlack)
-                                .clickable { onOpenAudioSheet() }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                                    contentDescription = "Audio track",
-                                    tint = BorderBlack,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = activeBadge,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp,
-                                    color = BorderBlack
-                                )
-                            }
+                    // Audio Track Pill - Always accessible for multiple language switching
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(PastelLilac)
+                            .brutalBorder(width = 1.5.dp, cornerRadius = 4.dp, color = BorderBlack)
+                            .clickable { onOpenAudioSheet() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = "Audio track",
+                                tint = BorderBlack,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = activeBadge,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                color = BorderBlack
+                            )
                         }
                     }
 
@@ -443,6 +455,35 @@ fun PlayerHud(
                                 fontSize = 11.sp,
                                 color = CyberGold
                             )
+                        }
+
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        // Audio Track Language Pill in Bottom Bar
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(Color.Black.copy(alpha = 0.5f))
+                                .brutalBorder(width = 1.dp, cornerRadius = 4.dp, color = BorderBlack)
+                                .clickable { onOpenAudioSheet() }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                    contentDescription = "Audio track",
+                                    tint = PastelLilac,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = activeBadge,
+                                    fontFamily = JetBrainsMonoFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = PastelLilac
+                                )
+                            }
                         }
 
                         // Aspect Ratio button

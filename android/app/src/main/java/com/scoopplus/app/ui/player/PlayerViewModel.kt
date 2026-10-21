@@ -64,6 +64,7 @@ data class PlayerUiState(
     val timeToFirstFrameMs: Long? = null,
     val isWatchlisted: Boolean = false,
     val audioTracks: List<AudioTrackOption> = emptyList(),
+    val preferredLanguage: String = "hi",
     val showAudioSheet: Boolean = false,
     val showSpeedSheet: Boolean = false,
     val showEpisodesSheet: Boolean = false,
@@ -177,19 +178,21 @@ class PlayerViewModel @Inject constructor(
                         val group = tracks.groups[groupIndex]
                         if (group.type == C.TRACK_TYPE_AUDIO) {
                             for (trackIndex in 0 until group.length) {
-                                if (group.isTrackSupported(trackIndex, false)) {
+                                // Allow exceeds capabilities to support downmixed audio on budget hardware (Redmi 8)
+                                if (group.isTrackSupported(trackIndex, true)) {
                                     val format = group.getTrackFormat(trackIndex)
                                     val lang = format.language ?: "und"
                                     val rawLabel = format.label
+                                    val channelText = if (format.channelCount > 2) " (${format.channelCount}.1)" else ""
                                     val cleanLabel = when {
-                                        lang.equals("hi", ignoreCase = true) || lang.equals("hin", ignoreCase = true) -> "Hindi (Dub)"
-                                        lang.equals("ja", ignoreCase = true) || lang.equals("jpn", ignoreCase = true) -> "Japanese (Original)"
-                                        lang.equals("en", ignoreCase = true) || lang.equals("eng", ignoreCase = true) -> "English"
-                                        lang.equals("ta", ignoreCase = true) || lang.equals("tam", ignoreCase = true) -> "Tamil"
-                                        lang.equals("te", ignoreCase = true) || lang.equals("tel", ignoreCase = true) -> "Telugu"
-                                        lang.equals("ml", ignoreCase = true) || lang.equals("mal", ignoreCase = true) -> "Malayalam"
-                                        !rawLabel.isNullOrBlank() && !rawLabel.contains("http", ignoreCase = true) && !rawLabel.contains("www.", ignoreCase = true) && !rawLabel.contains(".tw", ignoreCase = true) -> rawLabel
-                                        else -> if (lang != "und") lang.uppercase() else "Audio Track ${audioOptions.size + 1}"
+                                        lang.equals("hi", ignoreCase = true) || lang.equals("hin", ignoreCase = true) -> "Hindi (Dub)$channelText"
+                                        lang.equals("ja", ignoreCase = true) || lang.equals("jpn", ignoreCase = true) -> "Japanese (Original)$channelText"
+                                        lang.equals("en", ignoreCase = true) || lang.equals("eng", ignoreCase = true) -> "English$channelText"
+                                        lang.equals("ta", ignoreCase = true) || lang.equals("tam", ignoreCase = true) -> "Tamil$channelText"
+                                        lang.equals("te", ignoreCase = true) || lang.equals("tel", ignoreCase = true) -> "Telugu$channelText"
+                                        lang.equals("ml", ignoreCase = true) || lang.equals("mal", ignoreCase = true) -> "Malayalam$channelText"
+                                        !rawLabel.isNullOrBlank() && !rawLabel.contains("http", ignoreCase = true) && !rawLabel.contains("www.", ignoreCase = true) && !rawLabel.contains(".tw", ignoreCase = true) -> "$rawLabel$channelText"
+                                        else -> if (lang != "und") "${lang.uppercase()}$channelText" else "Audio Track ${audioOptions.size + 1}$channelText"
                                     }
                                     val isSelected = group.isTrackSelected(trackIndex)
                                     Log.i("ScoopPlayer", "  [AudioTrack #$trackIndex] lang=$lang label=$cleanLabel selected=$isSelected")
@@ -206,6 +209,10 @@ class PlayerViewModel @Inject constructor(
                                 }
                             }
                         }
+                    }
+                    if (audioOptions.isNotEmpty() && audioOptions.none { it.isSelected }) {
+                        val first = audioOptions[0]
+                        audioOptions[0] = first.copy(isSelected = true)
                     }
                     _uiState.update { it.copy(audioTracks = audioOptions) }
                     Log.i("ScoopPlayer", "  => Total supported audio tracks: ${audioOptions.size}")
@@ -315,10 +322,6 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun setShowAudioSheet(show: Boolean) {
-        if (show && _uiState.value.audioTracks.size <= 1) {
-            // Do not open audio sheet if there is only 1 or 0 audio tracks
-            return
-        }
         _uiState.update { it.copy(showAudioSheet = show) }
     }
 
@@ -336,8 +339,32 @@ class PlayerViewModel @Inject constructor(
         player.trackSelectionParameters = player.trackSelectionParameters
             .buildUpon()
             .setOverrideForType(override)
+            .setPreferredAudioLanguage(option.language)
             .build()
-        setShowAudioSheet(false)
+
+        val updated = _uiState.value.audioTracks.map {
+            it.copy(isSelected = it.groupIndex == option.groupIndex && it.trackIndex == option.trackIndex)
+        }
+        _uiState.update { it.copy(audioTracks = updated, preferredLanguage = option.language, showAudioSheet = false) }
+    }
+
+    fun setPreferredAudioLanguage(languageCode: String) {
+        Log.i("ScoopPlayer", "⚡ Setting preferred audio language to: $languageCode")
+        val fallbackList = when (languageCode.lowercase()) {
+            "hi", "hin" -> arrayOf("hi", "hin", "ja", "jpn", "en")
+            "ja", "jpn" -> arrayOf("ja", "jpn", "hi", "hin", "en")
+            "en", "eng" -> arrayOf("en", "eng", "hi", "hin", "ja")
+            "ta", "tam" -> arrayOf("ta", "tam", "hi", "hin", "en")
+            "te", "tel" -> arrayOf("te", "tel", "hi", "hin", "en")
+            else -> arrayOf(languageCode, "hi", "en")
+        }
+        player.trackSelectionParameters = player.trackSelectionParameters
+            .buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+            .setPreferredAudioLanguage(languageCode)
+            .setPreferredAudioLanguages(*fallbackList)
+            .build()
+        _uiState.update { it.copy(preferredLanguage = languageCode, showAudioSheet = false) }
     }
 
     fun toggleWatchlist() {
