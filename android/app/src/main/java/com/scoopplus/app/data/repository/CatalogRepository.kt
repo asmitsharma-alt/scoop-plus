@@ -58,6 +58,7 @@ class AssetCatalogRepository @Inject constructor(
                     val epList = sJson.episodes.map { epJson ->
                         val clean = epJson.cleanTitle ?: epJson.title
                         val directUrl = epJson.directStreamUrl ?: epJson.streamUrl
+                        val resolvedUrl = normalizeStreamUrl(directUrl)
                         Episode(
                             id = epJson.id,
                             franchiseId = fJson.id,
@@ -68,7 +69,7 @@ class AssetCatalogRepository @Inject constructor(
                             episodeNumber = epJson.episodeNumber,
                             title = epJson.title,
                             cleanTitle = clean,
-                            streamUrl = directUrl,
+                            streamUrl = resolvedUrl,
                             isMovie = epJson.isMovie || fJson.mediaType == "movie",
                             posterUrl = posterUrl,
                             backdropUrl = backdropUrl,
@@ -165,5 +166,20 @@ class AssetCatalogRepository @Inject constructor(
         return episodes
             .filter { it.franchiseId == franchiseId && it.id != excludeEpisodeId }
             .take(limit)
+    }
+
+    private fun normalizeStreamUrl(url: String): String {
+        if (url.startsWith("https://cartoon-server-50046883835.development.catalystappsail.in")) {
+            return url
+        }
+        if (url.contains("drive.usercontent.google.com") || url.contains("drive.google.com") || url.contains("docs.google.com")) {
+            val idRegex = Regex("""(?:id=|\/d\/|file\/d\/)([a-zA-Z0-9_-]{25,})""")
+            val match = idRegex.find(url)
+            if (match != null) {
+                val fileId = match.groupValues[1]
+                return "https://cinestream-proxy.asmit-sharma.workers.dev/stream?id=$fileId"
+            }
+        }
+        return url
     }
 }
