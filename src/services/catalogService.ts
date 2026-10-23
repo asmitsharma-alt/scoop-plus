@@ -401,7 +401,8 @@ export class CatalogService {
     const fid = ep.fileId;
     if (fid && !fid.startsWith('local-') && fid.length >= 15) return true;
     if (ep.catalystKey && ep.catalystKey.trim().length > 0) return true;
-    if (ep.streamUrl && !ep.streamUrl.includes('local-') && !ep.streamUrl.includes('archive.org')) return true;
+    if (ep.streamUrl && !ep.streamUrl.includes('local-') && ep.streamUrl.startsWith('http')) return true;
+    if (ep.directStreamUrl && !ep.directStreamUrl.includes('local-') && ep.directStreamUrl.startsWith('http')) return true;
     return false;
   }
 
