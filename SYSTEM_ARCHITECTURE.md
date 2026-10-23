@@ -351,3 +351,150 @@ Maestro/
 | **Ben 10** | `ben10` | 4686 | 17 | 227 | Complete Classic to Reboot |
 | **Lucky Man** | `luckyman` | 152487 | 1 | 50 | 1080p Remastered Multi-Audio |
 | **TOTAL** | **9 Franchises** | — | **84** | **3,890 Episodes**| — |
+
+---
+
+## 9. CHANGELOG: Video Playback & Edge Caching Optimization v2.0
+
+> Implemented across Cloudflare Worker Edge Proxy and React Custom Video Player for instant startup (<500ms cache HIT), zero-buffering sequential streaming, and seamless background pre-caching without modifying source media.
+
+### Cloudflare Worker (`cloudflare-worker/src/index.ts`)
+1. **Read-Ahead & Isolate In-Flight Deduplication** (`384d05a`):
+   - Added module-scoped `inFlightFetches = new Map<string, Promise>()` per isolate to coalesce concurrent requests for the same chunk into a single origin round-trip.
+   - Added `triggerReadAhead()` via `ctx.waitUntil` to pre-cache chunks $N+1$ and $N+2$ asynchronously upon request for chunk $N$.
+2. **Parallel Origin Fetch with Backoff on MISS** (`4558383`):
+   - Concurrently triggers requested chunk and read-ahead chunks (`Promise.all`, max 3 concurrent) on cache MISS.
+   - Added exponential backoff and retry on HTTP 429 and 5xx responses.
+3. **Variable First Chunk & Multi-Chunk Boundary Stitching** (`7a09281`):
+   - Defined chunk 0 as 512 KB (`0 - 524,287`) for instant Time-To-First-Frame (TTFF) metadata delivery.
+   - Aligned subsequent chunks to 2 MB boundaries (`STANDARD_CHUNK_SIZE`).
+   - Implemented full RFC 7233 range parsing (open-ended `bytes=N-`, suffix `bytes=-N`, sub-slices, and multi-chunk boundary stitching).
+   - Added HTTP 416 Range Not Satisfiable compliance.
+4. **Tail Chunk Pre-Caching & 24-Hour File Size Edge Caching** (`7f77961`):
+   - Automatically pre-caches the final 2 MB slice of media files where non-faststart MP4 `moov` atoms reside.
+   - Caches total file size in Cloudflare Cache API (`https://cinestream-cache.internal/filesize/{fileId}`, 24h TTL) to eliminate repeated origin HEAD requests.
+5. **OAuth Access Token Edge Persistence** (`66ee747`):
+   - Caches Google Service Account OAuth Bearer tokens in Edge Cache (`https://cinestream-cache.internal/oauth/google-token`) with a 5-minute pre-expiry buffer. Cold isolates skip expensive RSA-SHA256 signing and token exchange.
+   - Deduplicates concurrent token refreshes within the isolate.
+6. **Automated Edge Warming Endpoint & Cron Trigger** (`a4e403e`):
+   - Added `GET /warm?id={fileId}` to warm chunk 0 (512 KB) + tail chunk in parallel.
+   - Added `scheduled()` handler to pre-warm popular catalog titles on a recurring cron (`0 */6 * * *` configured in `wrangler.jsonc`) with rate-limited Drive API quota preservation.
+7. **Immutable Cache Headers & Granular Cache Telemetry** (`668c765`):
+   - Emits `Cache-Control: public, max-age=604800, immutable`, `Timing-Allow-Origin: *`, and `X-Cache-Status: HIT | PREFETCH | MISS`.
+   - Exposed all caching and range headers in CORS preflight response headers.
+8. **Feature-Flagged R2 Storage Tiering** (`863955d`):
+   - Conditional failover to Cloudflare R2 bucket (`env.R2_BUCKET`). Serves from R2 first when present, and performs background byte-for-byte stream copy on MISS.
+
+### Player & Frontend Engine (`src/components/player/CustomVideoPlayer.tsx`, `src/services/*`)
+9. **Edge Preconnect & Video Preload Auto** (`f882b5a`):
+   - Added `<link rel="preconnect">` and `<link rel="dns-prefetch">` for `cinestream-proxy.asmit-sharma.workers.dev` in `index.html`.
+   - Guaranteed `preload="auto"` on HTML5 `<video>` element.
+10. **Debounced Card Hover & 60s Next-Episode Prefetch** (`c9b6caa`):
+    - Added `src/services/edgeWarmingService.ts`. Triggers debounced, cancelable `/warm` calls on episode card hover and focus events (250ms debounce) and on modal open.
+    - Proactively warms next episode (chunk 0 + tail) during the final 60 seconds of playback for instantaneous autoplay transition.
+11. **Non-Blocking Audio Probe & Lazy-Loaded WASM Decoder** (`790a486`):
+    - Starts video playback immediately while running container probe in the background.
+    - Code-splits `@mediabunny/ac3` (1.15 MB WASM binary) into a dynamic chunk that is only downloaded over the wire if AC-3 / E-AC-3 audio is detected.
+    - Added `src/services/codecCacheService.ts` to cache detected codecs in IndexedDB, allowing repeat plays of AAC media to bypass probing completely.
+12. **Proactive Stall Detection & State-Restoring Failover** (`62d830e`):
+    - Listens to `waiting`, `stalled`, and `error` events. If stalled >3s or if `loadeddata` does not arrive within 1.5s, switches to the next streaming tier.
+    - Restores `currentTime` and active play state on the new tier. Avoids ping-pong loops (max one full pass, then retry Tier 1).
+13. **Poster-First UI with Smooth First-Frame Fade-In** (`d5bf30e`):
+    - Displays high-resolution backdrop graphic with blur until `loadeddata` / first frame is ready.
+    - Fades video in (`duration-300`) and poster out (`duration-500`), eliminating black screens.
+14. **Playback Telemetry Ring-Buffer & Shift+D Diagnostics HUD** (`819d04f`):
+    - Added `src/services/telemetryService.ts`. Records Time-To-First-Frame (TTFF), stall count, stall duration, active tier, and `X-Cache-Status` in a localStorage circular ring-buffer.
+    - Added hidden developer Diagnostics HUD toggled via <kbd>Shift+D</kbd>.
+
+---
+
+## 10. Manual Test Checklist & Verification Guide
+
+### Cloudflare Worker Edge Proxy Tests (`curl`)
+
+Execute these commands against the live Cloudflare Worker proxy (`https://cinestream-proxy.asmit-sharma.workers.dev`):
+
+#### 1. Lead Chunk 0 (512 KB Slice)
+```bash
+curl -i -X GET "https://cinestream-proxy.asmit-sharma.workers.dev/stream?id=1K2sXo9r73YlEw_qj4d9m5z8k_demo" \
+  -H "Range: bytes=0-524287"
+```
+- **Expected Status**: `HTTP/1.1 206 Partial Content`
+- **Expected Headers**:
+  - `Content-Range: bytes 0-524287/<total>`
+  - `Content-Length: 524288`
+  - `Accept-Ranges: bytes`
+  - `Cache-Control: public, max-age=604800, immutable`
+  - `X-Cache-Status: HIT` or `MISS`
+
+#### 2. Sub-slice Within a Single Chunk
+```bash
+curl -i -X GET "https://cinestream-proxy.asmit-sharma.workers.dev/stream?id=1K2sXo9r73YlEw_qj4d9m5z8k_demo" \
+  -H "Range: bytes=1000-4999"
+```
+- **Expected Status**: `HTTP/1.1 206 Partial Content`
+- **Expected Headers**: `Content-Range: bytes 1000-4999/<total>`, `Content-Length: 4000`
+
+#### 3. Multi-Chunk Boundary Stitching (Crossing Chunk 0 and Chunk 1)
+```bash
+curl -i -X GET "https://cinestream-proxy.asmit-sharma.workers.dev/stream?id=1K2sXo9r73YlEw_qj4d9m5z8k_demo" \
+  -H "Range: bytes=500000-600000"
+```
+- **Expected Status**: `HTTP/1.1 206 Partial Content`
+- **Expected Headers**: `Content-Range: bytes 500000-600000/<total>`, `Content-Length: 100001`
+- **Validation**: Worker fetches chunk 0 and chunk 1 and stitches bytes across the boundary.
+
+#### 4. Suffix Range Request (Reading Tail `moov` Atom)
+```bash
+curl -i -X GET "https://cinestream-proxy.asmit-sharma.workers.dev/stream?id=1K2sXo9r73YlEw_qj4d9m5z8k_demo" \
+  -H "Range: bytes=-524288"
+```
+- **Expected Status**: `HTTP/1.1 206 Partial Content`
+- **Expected Headers**: `Content-Range: bytes (<total>-524288)-(<total>-1)/<total>`, `Content-Length: 524288`
+
+#### 5. Open-Ended Range Request
+```bash
+curl -i -X GET "https://cinestream-proxy.asmit-sharma.workers.dev/stream?id=1K2sXo9r73YlEw_qj4d9m5z8k_demo" \
+  -H "Range: bytes=0-"
+```
+- **Expected Status**: `HTTP/1.1 206 Partial Content`
+- **Expected Headers**: `Content-Range: bytes 0-524287/<total>`, `Content-Length: 524288`
+
+#### 6. Edge Pre-Warming Endpoint
+```bash
+curl -i -X GET "https://cinestream-proxy.asmit-sharma.workers.dev/warm?id=1K2sXo9r73YlEw_qj4d9m5z8k_demo"
+```
+- **Expected Status**: `HTTP/1.1 200 OK`
+- **Expected Body**: `{"status":"warmed","fileId":"...","totalSize":...,"timestamp":"..."}`
+
+#### 7. Cache Verification (Second Request Instant HIT)
+```bash
+curl -i -s -X GET "https://cinestream-proxy.asmit-sharma.workers.dev/stream?id=1K2sXo9r73YlEw_qj4d9m5z8k_demo" \
+  -H "Range: bytes=0-524287" | grep -i "x-cache-status"
+```
+- **Expected Output**: `X-Cache-Status: HIT`
+
+#### 8. Out-of-Bounds Range Validation
+```bash
+curl -i -X GET "https://cinestream-proxy.asmit-sharma.workers.dev/stream?id=1K2sXo9r73YlEw_qj4d9m5z8k_demo" \
+  -H "Range: bytes=999999999999-"
+```
+- **Expected Status**: `HTTP/1.1 416 Range Not Satisfiable`
+- **Expected Headers**: `Content-Range: bytes */<total>`
+
+---
+
+### Player UI & Streaming Scenarios Checklist
+
+| Test Scenario | Steps to Perform | Expected Behavior |
+| :--- | :--- | :--- |
+| **Instant Cache HIT Start** | Click an episode card, pause, exit to browse, and click the same episode again. | Second play starts in **<500ms** (TTFF in Shift+D overlay displays `<500ms`, `X-Cache-Status: HIT`). |
+| **Hover Pre-Warming** | Hover mouse over any episode card for >250ms (or focus via keyboard tab). | Inspect DevTools Network tab: a background `/warm?id=...` request fires and returns 200. Cancel timer works if mouse leaves immediately (<250ms). |
+| **Modal Pre-Warming** | Click a franchise card (e.g. Doraemon, Pokémon) to open `FranchiseModal`. | Episode 1 is warmed immediately (`/warm` called). Hovering items in the list pre-warms them. |
+| **Next-Episode Autoplay Pre-Warming** | Seek video to 55 seconds before the end of an episode (`duration - currentTime <= 60`). | Network tab shows `/warm?id=<nextEpisodeFileId>` fires automatically. When episode completes, next episode starts with 0ms buffering. |
+| **Non-Blocking Probing & Code-Splitting** | Play an AAC video (e.g. Pokémon S01E01). | Video starts instantly with native audio unmuted. Check Network tab: `mediabunny-ac3.js` (1.15 MB) is **NOT** loaded. Repeat play uses IndexedDB cache. |
+| **Dolby AC-3 Playback & Sync** | Play an AC-3 movie or episode. | Native video starts muted; `@mediabunny/ac3` is loaded dynamically; `WasmAudioBridge` starts and unmutes audio in <100ms sync drift. |
+| **Stall Detection & Failover** | Throttle network to offline or block Tier 1 proxy in DevTools Network tab. | Player stalls for 3s (or fails `loadeddata` in 1.5s), automatically switches to Tier 2 (Direct Drive Origin), and restores exact playback position (`currentTime`). |
+| **Poster-First UI** | Start any video on cold connection. | High-res backdrop graphic displays with soft backdrop blur. When first frame arrives (`loadeddata`), poster smoothly fades out (`opacity-0`) and video fades in with zero black screen. |
+| **Diagnostics HUD** | Press <kbd>Shift+D</kbd> during video playback. | Neon Neo-Brutalist HUD pops up in the top-left showing active Tier, live TTFF in ms, `X-Cache-Status` badge, buffer stall count & duration, and active audio engine. |
+| **Keyboard Controls** | Press Space (play/pause), Left/Right (seek ±10s with animated badges), Up/Down (volume), F (fullscreen), M (mute). | All hotkeys respond instantly with zero lag or desync. |
