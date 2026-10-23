@@ -17,8 +17,27 @@ export interface Env {
   GOOGLE_PRIVATE_KEY?: string;
 }
 
-// 2 MB chunk size: optimal for low latency, fast edge caching, and memory safety
-const CHUNK_SIZE = 2 * 1024 * 1024;
+// Chunk sizing constants:
+// Chunk 0 is a 512 KB slice (0-524287) for ultra-fast time-to-first-frame metadata delivery.
+// Subsequent chunks are 2 MB aligned slices for maximum continuous streaming throughput.
+export const FIRST_CHUNK_SIZE = 512 * 1024; // 512 KB
+export const STANDARD_CHUNK_SIZE = 2 * 1024 * 1024; // 2 MB
+
+export function getChunkIndexForByte(byteOffset: number): number {
+  if (byteOffset < FIRST_CHUNK_SIZE) {
+    return 0;
+  }
+  return 1 + Math.floor((byteOffset - FIRST_CHUNK_SIZE) / STANDARD_CHUNK_SIZE);
+}
+
+export function getChunkBounds(index: number): { start: number; end: number } {
+  if (index === 0) {
+    return { start: 0, end: FIRST_CHUNK_SIZE - 1 };
+  }
+  const start = FIRST_CHUNK_SIZE + (index - 1) * STANDARD_CHUNK_SIZE;
+  const end = start + STANDARD_CHUNK_SIZE - 1;
+  return { start, end };
+}
 
 // Global cached OAuth token
 let cachedToken: { token: string; expiresAt: number } | null = null;
@@ -303,8 +322,9 @@ async function triggerReadAhead(
   const targetIndices = [currentChunkIndex + 1, currentChunkIndex + 2];
 
   const fetchTasks = targetIndices.map(async (idx) => {
-    const start = idx * CHUNK_SIZE;
-    const end = start + CHUNK_SIZE - 1;
+    const bounds = getChunkBounds(idx);
+    const start = bounds.start;
+    const end = bounds.end;
 
     // Skip if beyond known file end
     if (totalSize && start >= totalSize) {
@@ -392,108 +412,192 @@ export default {
     const clientEmail = env.GOOGLE_CLIENT_EMAIL || env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
     const cache = caches.default;
 
-    // Parse requested byte range (defaults to 0 if none provided)
+    let totalSize = fileSizeCache.get(fileId) || 0;
+
+    // Parse requested byte range (supports open-ended, sub-slices, and suffix ranges)
     let reqStart = 0;
     let reqEnd: number | undefined;
 
     if (rangeHeader) {
-      const match = rangeHeader.match(/bytes=(\d+)-(\d*)/);
-      if (match) {
-        reqStart = parseInt(match[1], 10);
-        if (match[2]) {
-          reqEnd = parseInt(match[2], 10);
+      const suffixMatch = rangeHeader.match(/bytes=-(\d+)/);
+      if (suffixMatch) {
+        const suffixLength = parseInt(suffixMatch[1], 10);
+        if (!totalSize) {
+          // Discover totalSize by querying chunk 0
+          const chunk0 = await fetchAndCacheChunk(fileId, 0, FIRST_CHUNK_SIZE - 1, clientEmail, env.GOOGLE_PRIVATE_KEY, cache);
+          totalSize = chunk0?.totalSize || fileSizeCache.get(fileId) || 0;
         }
-      }
-    }
-
-    // Calculate aligned chunk bounds
-    const chunkIndex = Math.floor(reqStart / CHUNK_SIZE);
-    const chunkStart = chunkIndex * CHUNK_SIZE;
-    const chunkEnd = chunkStart + CHUNK_SIZE - 1;
-
-    // Unique edge cache key for this exact chunk
-    const cacheKeyUrl = `https://cinestream-cache.internal/chunk/${fileId}/${chunkStart}-${chunkEnd}`;
-    const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });
-
-    let chunkData: ArrayBuffer | null = null;
-    let totalSize = fileSizeCache.get(fileId) || 0;
-    let isCacheHit = false;
-
-    // Step A: Check Cloudflare Edge Cache
-    try {
-      const cached = await cache.match(cacheKey);
-      if (cached) {
-        chunkData = await cached.arrayBuffer();
-        const headerSize = cached.headers.get('X-Total-Size');
-        if (headerSize) {
-          totalSize = parseInt(headerSize, 10);
-          fileSizeCache.set(fileId, totalSize);
+        if (totalSize > 0) {
+          reqStart = Math.max(0, totalSize - suffixLength);
+          reqEnd = totalSize - 1;
+        } else {
+          reqStart = 0;
         }
-        isCacheHit = true;
-      }
-    } catch (e) {
-      console.warn('[Cache match error]', e);
-    }
-
-    // Step B: Cache MISS -> Parallel origin fetch: fetch chunk N and read-ahead chunks concurrently (max 3 concurrent)
-    if (!chunkData) {
-      const readAheadPromise = triggerReadAhead(fileId, chunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY);
-      ctx.waitUntil(readAheadPromise);
-
-      const fetchRes = await fetchAndCacheChunk(
-        fileId,
-        chunkStart,
-        chunkEnd,
-        clientEmail,
-        env.GOOGLE_PRIVATE_KEY,
-        cache
-      );
-
-      if (!fetchRes || !fetchRes.data) {
-        return new Response(JSON.stringify({
-          error: 'Failed to fetch video chunk from storage',
-          fileId
-        }), {
-          status: 502,
-          headers: {
-            'Content-Type': 'application/json',
-            'Access-Control-Allow-Origin': '*'
+      } else {
+        const match = rangeHeader.match(/bytes=(\d+)-(\d*)/);
+        if (match) {
+          reqStart = parseInt(match[1], 10);
+          if (match[2]) {
+            reqEnd = parseInt(match[2], 10);
           }
-        });
+        }
       }
+    }
 
-      chunkData = fetchRes.data;
-      if (fetchRes.totalSize) {
-        totalSize = fetchRes.totalSize;
-        fileSizeCache.set(fileId, totalSize);
+    // Determine target range
+    let actualStart = reqStart;
+    let actualEnd: number;
+
+    if (reqEnd === undefined) {
+      // Open-ended range (e.g. bytes=0- or bytes=524288-)
+      // Serve the current chunk's bounds
+      const startChunkIdx = getChunkIndexForByte(actualStart);
+      const startBounds = getChunkBounds(startChunkIdx);
+      actualEnd = startBounds.end;
+      if (totalSize > 0) {
+        actualEnd = Math.min(actualEnd, totalSize - 1);
       }
     } else {
-      // Step B.2: On cache HIT, also trigger read-ahead for upcoming chunks
-      ctx.waitUntil(triggerReadAhead(fileId, chunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY));
+      actualEnd = reqEnd;
+      if (totalSize > 0) {
+        actualEnd = Math.min(actualEnd, totalSize - 1);
+      }
     }
 
-    // If totalSize wasn't known, estimate from chunk
+    // 416 Range Not Satisfiable check
+    if (totalSize > 0 && actualStart >= totalSize) {
+      return new Response(null, {
+        status: 416,
+        headers: {
+          'Content-Range': `bytes */${totalSize}`,
+          'Access-Control-Allow-Origin': requestOrigin || '*',
+          'Access-Control-Expose-Headers': 'Content-Range, Accept-Ranges',
+          'Accept-Ranges': 'bytes'
+        }
+      });
+    }
+
+    const startChunkIndex = getChunkIndexForByte(actualStart);
+    const endChunkIndex = getChunkIndexForByte(actualEnd);
+
+    let responseBytes: ArrayBuffer;
+    let isCacheHit = false;
+
+    // Single chunk case (fast path - 95%+ of requests)
+    if (startChunkIndex === endChunkIndex) {
+      const bounds = getChunkBounds(startChunkIndex);
+      const cacheKeyUrl = `https://cinestream-cache.internal/chunk/${fileId}/${bounds.start}-${bounds.end}`;
+      const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });
+
+      let chunkData: ArrayBuffer | null = null;
+      try {
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          chunkData = await cached.arrayBuffer();
+          const headerSize = cached.headers.get('X-Total-Size');
+          if (headerSize) {
+            totalSize = parseInt(headerSize, 10);
+            fileSizeCache.set(fileId, totalSize);
+          }
+          isCacheHit = true;
+        }
+      } catch (e) {
+        console.warn('[Cache match error]', e);
+      }
+
+      if (!chunkData) {
+        // Parallel origin fetch: chunk N and read-ahead chunks concurrently
+        const readAheadPromise = triggerReadAhead(fileId, startChunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY);
+        ctx.waitUntil(readAheadPromise);
+
+        const fetchRes = await fetchAndCacheChunk(
+          fileId,
+          bounds.start,
+          bounds.end,
+          clientEmail,
+          env.GOOGLE_PRIVATE_KEY,
+          cache
+        );
+
+        if (!fetchRes || !fetchRes.data) {
+          return new Response(JSON.stringify({
+            error: 'Failed to fetch video chunk from storage',
+            fileId
+          }), {
+            status: 502,
+            headers: {
+              'Content-Type': 'application/json',
+              'Access-Control-Allow-Origin': '*'
+            }
+          });
+        }
+
+        chunkData = fetchRes.data;
+        if (fetchRes.totalSize) {
+          totalSize = fetchRes.totalSize;
+          fileSizeCache.set(fileId, totalSize);
+        }
+      } else {
+        ctx.waitUntil(triggerReadAhead(fileId, startChunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY));
+      }
+
+      if (!totalSize) {
+        totalSize = bounds.start + chunkData.byteLength;
+      }
+
+      const sliceOffsetStart = Math.max(0, actualStart - bounds.start);
+      const sliceOffsetEnd = Math.min(chunkData.byteLength, (actualEnd - bounds.start) + 1);
+      responseBytes = chunkData.slice(sliceOffsetStart, sliceOffsetEnd);
+    } else {
+      // Multi-chunk spanning case: stitch multiple chunks across boundaries
+      const chunkPromises = [];
+      for (let idx = startChunkIndex; idx <= endChunkIndex; idx++) {
+        const b = getChunkBounds(idx);
+        chunkPromises.push(fetchAndCacheChunk(fileId, b.start, b.end, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+      }
+
+      // Also trigger read-ahead beyond endChunkIndex
+      ctx.waitUntil(triggerReadAhead(fileId, endChunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY));
+
+      const chunkResults = await Promise.all(chunkPromises);
+      const totalRequestedBytes = Math.max(0, actualEnd - actualStart + 1);
+      const stitched = new Uint8Array(totalRequestedBytes);
+
+      for (let i = 0; i < chunkResults.length; i++) {
+        const idx = startChunkIndex + i;
+        const b = getChunkBounds(idx);
+        const res = chunkResults[i];
+        if (!res || !res.data) {
+          return new Response(JSON.stringify({ error: 'Failed to fetch chunk span', fileId }), {
+            status: 502,
+            headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
+          });
+        }
+
+        const u8 = new Uint8Array(res.data);
+        const overlapStart = Math.max(actualStart, b.start);
+        const overlapEnd = Math.min(actualEnd, b.start + u8.byteLength - 1);
+
+        if (overlapStart <= overlapEnd) {
+          const sliceFromChunk = u8.subarray(overlapStart - b.start, overlapEnd - b.start + 1);
+          const targetOffset = overlapStart - actualStart;
+          stitched.set(sliceFromChunk, targetOffset);
+        }
+
+        if (res.totalSize) {
+          totalSize = res.totalSize;
+          fileSizeCache.set(fileId, totalSize);
+        }
+      }
+
+      responseBytes = stitched.buffer as ArrayBuffer;
+    }
+
     if (!totalSize) {
-      totalSize = chunkStart + chunkData.byteLength;
+      totalSize = actualEnd + 1;
     }
 
-    // Step C: Slice requested bytes from chunk
-    const maxPossibleEnd = totalSize ? (totalSize - 1) : (chunkStart + chunkData.byteLength - 1);
-    const chunkActualEnd = Math.min(chunkStart + chunkData.byteLength - 1, maxPossibleEnd);
-
-    // Bounded range to return
-    const actualStart = Math.max(chunkStart, reqStart);
-    const actualEnd = Math.min(
-      chunkActualEnd,
-      reqEnd !== undefined ? reqEnd : chunkActualEnd
-    );
-
-    const sliceOffsetStart = Math.max(0, actualStart - chunkStart);
-    const sliceOffsetEnd = Math.min(chunkData.byteLength, (actualEnd - chunkStart) + 1);
-
-    const responseBytes = chunkData.slice(sliceOffsetStart, sliceOffsetEnd);
-
-    // Step D: Return HTTP 206 Partial Content with Edge Cache headers
+    // Step D: Return HTTP 206 Partial Content with correct headers
     const responseHeaders = new Headers();
     const origin = requestOrigin || '*';
     responseHeaders.set('Access-Control-Allow-Origin', origin);
