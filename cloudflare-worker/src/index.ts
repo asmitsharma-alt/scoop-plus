@@ -44,6 +44,65 @@ let cachedToken: { token: string; expiresAt: number } | null = null;
 
 // In-memory total size cache for rapid metadata resolution
 const fileSizeCache = new Map<string, number>();
+const tailPrewarmDispatched = new Set<string>();
+
+async function getFileSize(fileId: string, cache: Cache): Promise<number | undefined> {
+  const mem = fileSizeCache.get(fileId);
+  if (mem) return mem;
+
+  try {
+    const sizeReq = new Request(`https://cinestream-cache.internal/filesize/${fileId}`, { method: 'GET' });
+    const cached = await cache.match(sizeReq);
+    if (cached) {
+      const text = await cached.text();
+      const parsed = parseInt(text, 10);
+      if (!isNaN(parsed) && parsed > 0) {
+        fileSizeCache.set(fileId, parsed);
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn('[getFileSize error]', err);
+  }
+  return undefined;
+}
+
+function setFileSize(fileId: string, size: number, cache: Cache, ctx?: ExecutionContext): void {
+  if (!size || size <= 0) return;
+  fileSizeCache.set(fileId, size);
+  const cacheTask = (async () => {
+    try {
+      const sizeReq = new Request(`https://cinestream-cache.internal/filesize/${fileId}`, { method: 'GET' });
+      const sizeRes = new Response(size.toString(), {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/plain',
+          'Cache-Control': 'public, max-age=86400, s-maxage=86400'
+        }
+      });
+      await cache.put(sizeReq, sizeRes);
+    } catch (err) {
+      console.warn('[setFileSize cache.put error]', err);
+    }
+  })();
+  if (ctx) {
+    ctx.waitUntil(cacheTask);
+  }
+}
+
+async function triggerTailCache(
+  fileId: string,
+  totalSize: number,
+  clientEmail?: string,
+  privateKey?: string,
+  cache?: Cache
+): Promise<void> {
+  if (totalSize <= FIRST_CHUNK_SIZE) return;
+  const tailIndex = getChunkIndexForByte(totalSize - 1);
+  if (tailIndex <= 0) return;
+  const bounds = getChunkBounds(tailIndex);
+  await fetchAndCacheChunk(fileId, bounds.start, bounds.end, clientEmail, privateKey, cache);
+}
 
 // In-flight fetch deduplication map per isolate to prevent duplicate origin requests
 const inFlightFetches = new Map<string, Promise<{ data: ArrayBuffer; totalSize?: number; contentType?: string } | null>>();
@@ -412,7 +471,13 @@ export default {
     const clientEmail = env.GOOGLE_CLIENT_EMAIL || env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
     const cache = caches.default;
 
-    let totalSize = fileSizeCache.get(fileId) || 0;
+    let totalSize = (await getFileSize(fileId, cache)) || 0;
+
+    // On first request for a file, trigger tail/moov pre-caching if totalSize is already known
+    if (totalSize > 0 && !tailPrewarmDispatched.has(fileId)) {
+      tailPrewarmDispatched.add(fileId);
+      ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+    }
 
     // Parse requested byte range (supports open-ended, sub-slices, and suffix ranges)
     let reqStart = 0;
@@ -425,7 +490,14 @@ export default {
         if (!totalSize) {
           // Discover totalSize by querying chunk 0
           const chunk0 = await fetchAndCacheChunk(fileId, 0, FIRST_CHUNK_SIZE - 1, clientEmail, env.GOOGLE_PRIVATE_KEY, cache);
-          totalSize = chunk0?.totalSize || fileSizeCache.get(fileId) || 0;
+          totalSize = chunk0?.totalSize || (await getFileSize(fileId, cache)) || 0;
+          if (totalSize > 0) {
+            setFileSize(fileId, totalSize, cache, ctx);
+            if (!tailPrewarmDispatched.has(fileId)) {
+              tailPrewarmDispatched.add(fileId);
+              ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+            }
+          }
         }
         if (totalSize > 0) {
           reqStart = Math.max(0, totalSize - suffixLength);
@@ -497,7 +569,11 @@ export default {
           const headerSize = cached.headers.get('X-Total-Size');
           if (headerSize) {
             totalSize = parseInt(headerSize, 10);
-            fileSizeCache.set(fileId, totalSize);
+            setFileSize(fileId, totalSize, cache, ctx);
+            if (!tailPrewarmDispatched.has(fileId)) {
+              tailPrewarmDispatched.add(fileId);
+              ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+            }
           }
           isCacheHit = true;
         }
@@ -535,7 +611,11 @@ export default {
         chunkData = fetchRes.data;
         if (fetchRes.totalSize) {
           totalSize = fetchRes.totalSize;
-          fileSizeCache.set(fileId, totalSize);
+          setFileSize(fileId, totalSize, cache, ctx);
+          if (!tailPrewarmDispatched.has(fileId)) {
+            tailPrewarmDispatched.add(fileId);
+            ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+          }
         }
       } else {
         ctx.waitUntil(triggerReadAhead(fileId, startChunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY));
@@ -586,7 +666,11 @@ export default {
 
         if (res.totalSize) {
           totalSize = res.totalSize;
-          fileSizeCache.set(fileId, totalSize);
+          setFileSize(fileId, totalSize, cache, ctx);
+          if (!tailPrewarmDispatched.has(fileId)) {
+            tailPrewarmDispatched.add(fileId);
+            ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+          }
         }
       }
 
