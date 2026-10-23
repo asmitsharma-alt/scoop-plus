@@ -103,11 +103,20 @@ async function triggerTailCache(
   const tailIndex = getChunkIndexForByte(totalSize - 1);
   if (tailIndex <= 0) return;
   const bounds = getChunkBounds(tailIndex);
-  await fetchAndCacheChunk(fileId, bounds.start, bounds.end, clientEmail, privateKey, cache);
+  await fetchAndCacheChunk(fileId, bounds.start, bounds.end, clientEmail, privateKey, cache, true);
+}
+
+export type CacheStatus = 'HIT' | 'PREFETCH' | 'MISS';
+
+export interface ChunkResult {
+  data: ArrayBuffer;
+  totalSize?: number;
+  contentType?: string;
+  cacheStatus: CacheStatus;
 }
 
 // In-flight fetch deduplication map per isolate to prevent duplicate origin requests
-const inFlightFetches = new Map<string, Promise<{ data: ArrayBuffer; totalSize?: number; contentType?: string } | null>>();
+const inFlightFetches = new Map<string, Promise<ChunkResult | null>>();
 
 function base64UrlEncode(buffer: ArrayBuffer | Uint8Array): string {
   const bytes = new Uint8Array(buffer);
@@ -352,8 +361,9 @@ async function fetchAndCacheChunk(
   end: number,
   clientEmail?: string,
   privateKey?: string,
-  cache?: Cache
-): Promise<{ data: ArrayBuffer; totalSize?: number; contentType?: string } | null> {
+  cache?: Cache,
+  isPrefetch: boolean = false
+): Promise<ChunkResult | null> {
   const cacheKeyUrl = `https://cinestream-cache.internal/chunk/${fileId}/${start}-${end}`;
   const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });
   const activeCache = cache || caches.default;
@@ -365,7 +375,12 @@ async function fetchAndCacheChunk(
       const data = await cached.arrayBuffer();
       const headerSize = cached.headers.get('X-Total-Size');
       const totalSize = headerSize ? parseInt(headerSize, 10) : undefined;
-      return { data, totalSize };
+      const wasPrefetched = cached.headers.get('X-Prefetched') === 'true';
+      return {
+        data,
+        totalSize,
+        cacheStatus: wasPrefetched ? 'PREFETCH' : 'HIT'
+      };
     }
   } catch (e) {
     console.warn('[Cache match error]', e);
@@ -377,7 +392,7 @@ async function fetchAndCacheChunk(
     return existingPromise;
   }
 
-  const fetchPromise = (async () => {
+  const fetchPromise = (async (): Promise<ChunkResult | null> => {
     const driveResult = await fetchChunkFromDriveWithRetry(fileId, start, end, clientEmail, privateKey);
     if (!driveResult.data || driveResult.status >= 400) {
       return null;
@@ -386,16 +401,17 @@ async function fetchAndCacheChunk(
     const chunkData = driveResult.data;
     const totalSize = driveResult.totalSize;
 
-    // Cache the chunk for 7 days
+    // Cache the chunk for 7 days immutable
     try {
       const toCache = new Response(chunkData, {
         status: 200,
         headers: {
           'Content-Type': 'application/octet-stream',
-          'Cache-Control': 'public, max-age=604800, s-maxage=604800',
+          'Cache-Control': 'public, max-age=604800, s-maxage=604800, immutable',
           'X-Total-Size': totalSize ? totalSize.toString() : '',
           'X-Chunk-Start': start.toString(),
-          'X-Chunk-End': (start + chunkData.byteLength - 1).toString()
+          'X-Chunk-End': (start + chunkData.byteLength - 1).toString(),
+          'X-Prefetched': isPrefetch ? 'true' : 'false'
         }
       });
       await activeCache.put(cacheKey, toCache);
@@ -406,7 +422,8 @@ async function fetchAndCacheChunk(
     return {
       data: chunkData,
       totalSize,
-      contentType: driveResult.contentType
+      contentType: driveResult.contentType,
+      cacheStatus: isPrefetch ? 'PREFETCH' : 'MISS'
     };
   })();
 
@@ -454,8 +471,8 @@ async function triggerReadAhead(
       }
     } catch {}
 
-    // Fetch and cache in background
-    await fetchAndCacheChunk(fileId, start, end, clientEmail, privateKey, cache);
+    // Fetch and cache in background with isPrefetch = true
+    await fetchAndCacheChunk(fileId, start, end, clientEmail, privateKey, cache, true);
   });
 
   await Promise.all(fetchTasks);
@@ -503,7 +520,9 @@ export default {
         headers: {
           'Access-Control-Allow-Origin': requestOrigin || '*',
           'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-          'Access-Control-Allow-Headers': 'Range, Content-Type, Authorization, Accept-Encoding, Origin, User-Agent',
+          'Access-Control-Allow-Headers': 'Range, Content-Type, Authorization, Accept-Encoding, Origin, User-Agent, X-Cache-Status',
+          'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges, Content-Type, Content-Disposition, X-Cache-Status',
+          'Timing-Allow-Origin': '*',
           'Access-Control-Max-Age': '86400',
         },
       });
@@ -663,7 +682,7 @@ export default {
     const endChunkIndex = getChunkIndexForByte(actualEnd);
 
     let responseBytes: ArrayBuffer;
-    let isCacheHit = false;
+    let finalCacheStatus: CacheStatus = 'MISS';
 
     // Single chunk case (fast path - 95%+ of requests)
     if (startChunkIndex === endChunkIndex) {
@@ -685,7 +704,7 @@ export default {
               ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
             }
           }
-          isCacheHit = true;
+          finalCacheStatus = cached.headers.get('X-Prefetched') === 'true' ? 'PREFETCH' : 'HIT';
         }
       } catch (e) {
         console.warn('[Cache match error]', e);
@@ -702,7 +721,8 @@ export default {
           bounds.end,
           clientEmail,
           env.GOOGLE_PRIVATE_KEY,
-          cache
+          cache,
+          false
         );
 
         if (!fetchRes || !fetchRes.data) {
@@ -719,6 +739,7 @@ export default {
         }
 
         chunkData = fetchRes.data;
+        finalCacheStatus = fetchRes.cacheStatus;
         if (fetchRes.totalSize) {
           totalSize = fetchRes.totalSize;
           setFileSize(fileId, totalSize, cache, ctx);
@@ -743,7 +764,7 @@ export default {
       const chunkPromises = [];
       for (let idx = startChunkIndex; idx <= endChunkIndex; idx++) {
         const b = getChunkBounds(idx);
-        chunkPromises.push(fetchAndCacheChunk(fileId, b.start, b.end, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+        chunkPromises.push(fetchAndCacheChunk(fileId, b.start, b.end, clientEmail, env.GOOGLE_PRIVATE_KEY, cache, false));
       }
 
       // Also trigger read-ahead beyond endChunkIndex
@@ -752,6 +773,9 @@ export default {
       const chunkResults = await Promise.all(chunkPromises);
       const totalRequestedBytes = Math.max(0, actualEnd - actualStart + 1);
       const stitched = new Uint8Array(totalRequestedBytes);
+
+      let anyMiss = false;
+      let allPrefetch = true;
 
       for (let i = 0; i < chunkResults.length; i++) {
         const idx = startChunkIndex + i;
@@ -762,6 +786,13 @@ export default {
             status: 502,
             headers: { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }
           });
+        }
+
+        if (res.cacheStatus === 'MISS') {
+          anyMiss = true;
+          allPrefetch = false;
+        } else if (res.cacheStatus !== 'PREFETCH') {
+          allPrefetch = false;
         }
 
         const u8 = new Uint8Array(res.data);
@@ -784,6 +815,7 @@ export default {
         }
       }
 
+      finalCacheStatus = anyMiss ? 'MISS' : (allPrefetch ? 'PREFETCH' : 'HIT');
       responseBytes = stitched.buffer as ArrayBuffer;
     }
 
@@ -796,16 +828,17 @@ export default {
     const origin = requestOrigin || '*';
     responseHeaders.set('Access-Control-Allow-Origin', origin);
     responseHeaders.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-    responseHeaders.set('Access-Control-Allow-Headers', 'Range, Content-Type, Accept-Encoding, Origin, User-Agent');
+    responseHeaders.set('Access-Control-Allow-Headers', 'Range, Content-Type, Authorization, Accept-Encoding, Origin, User-Agent, X-Cache-Status');
     responseHeaders.set('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges, Content-Type, Content-Disposition, X-Cache-Status');
+    responseHeaders.set('Timing-Allow-Origin', '*');
     responseHeaders.set('Cross-Origin-Resource-Policy', 'cross-origin');
     responseHeaders.set('Accept-Ranges', 'bytes');
     responseHeaders.set('Content-Type', 'video/mp4');
     responseHeaders.set('Content-Disposition', 'inline');
     responseHeaders.set('Content-Range', `bytes ${actualStart}-${actualEnd}/${totalSize}`);
     responseHeaders.set('Content-Length', responseBytes.byteLength.toString());
-    responseHeaders.set('Cache-Control', 'public, max-age=86400, s-maxage=86400');
-    responseHeaders.set('X-Cache-Status', isCacheHit ? 'HIT' : 'MISS');
+    responseHeaders.set('Cache-Control', 'public, max-age=604800, immutable');
+    responseHeaders.set('X-Cache-Status', finalCacheStatus);
 
     return new Response(responseBytes, {
       status: 206,
