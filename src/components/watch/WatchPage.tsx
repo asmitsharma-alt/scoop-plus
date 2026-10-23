@@ -144,7 +144,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
 
   return (
     <div className="min-h-screen bg-[#07090e] text-slate-100 flex flex-col">
-      {/* ─── 1. TOP SUB-NAV BAR (Desktop/Tablet Breadcrumbs) ───────── */}
+      {/* â”€â”€â”€ 1. TOP SUB-NAV BAR (Desktop/Tablet Breadcrumbs) â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <header className="hidden sm:block sticky top-0 z-40 bg-[#0d111a]/95 backdrop-blur-md border-b-3 border-black px-4 sm:px-6 py-3">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -191,11 +191,11 @@ export const WatchPage: React.FC<WatchPageProps> = ({
         </div>
       </header>
 
-      {/* ─── 2. MAIN THEATER CONTAINER ─────────────────────────────────── */}
+      {/* â”€â”€â”€ 2. MAIN THEATER CONTAINER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-0 sm:p-6 lg:p-8 overflow-x-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8">
           
-          {/* ── LEFT COLUMN: EMBEDDED PLAYER & DETAILS (Cols 1-8) ──────── */}
+          {/* â”€â”€ LEFT COLUMN: EMBEDDED PLAYER & DETAILS (Cols 1-8) â”€â”€â”€â”€â”€â”€â”€â”€ */}
           <div className="lg:col-span-8 flex flex-col gap-3 sm:gap-5">
             {/* Theater Video Player */}
             <div className="w-full">
@@ -203,6 +203,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                 key={asset.id}
                 asset={asset}
                 onBack={onBack}
+                nextEpisode={nextEpisodeData?.episode}
                 onNextEpisode={handleNext}
                 hasNextEpisode={Boolean(nextEpisodeData)}
                 onPreviousEpisode={handlePrev}
@@ -234,7 +235,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                     ) : (
                       asset.seasonNumber !== undefined && asset.episodeNumber !== undefined && (
                         <span className="px-2.5 py-0.5 rounded-lg bg-[#C4B5FD] text-black font-black text-xs border-2 border-black shadow-[1.5px_1.5px_0px_#000]">
-                          Season {asset.seasonNumber} • Episode {asset.episodeNumber}
+                          Season {asset.seasonNumber} â€¢ Episode {asset.episodeNumber}
                         </span>
                       )
                     )}
@@ -332,7 +333,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
             </div>
           </div>
 
-          {/* ── RIGHT COLUMN: NEXT EPISODE & EPISODE QUEUE (Cols 9-12) ─── */}
+          {/* â”€â”€ RIGHT COLUMN: NEXT EPISODE & EPISODE QUEUE (Cols 9-12) â”€â”€â”€ */}
           <div className="lg:col-span-4 flex flex-col gap-4">
             
             {/* Up Next Hero Card */}
@@ -380,7 +381,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                     </h4>
                     <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-400 font-mono">
                       <span>Hindi Dub</span>
-                      <span>•</span>
+                      <span>â€¢</span>
                       <span className="text-[#00F5A0] font-bold">HD</span>
                     </div>
                   </div>
@@ -495,12 +496,12 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                               <span>
                                 {isMovie 
                                   ? (ep.year ? `${ep.year} Film` : 'Movie')
-                                  : 'Hindi Dub • HD'
+                                  : 'Hindi Dub â€¢ HD'
                                 }
                               </span>
                               {isCurrent && (
                                 <span className="font-bold text-[#CCFF00]">
-                                  • NOW PLAYING
+                                  â€¢ NOW PLAYING
                                 </span>
                               )}
                             </div>
@@ -528,7 +529,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
 
         </div>
 
-        {/* ─── 3. BOTTOM SECTION: "MORE LIKE THIS / SUGGESTIONS" ───────── */}
+        {/* â”€â”€â”€ 3. BOTTOM SECTION: "MORE LIKE THIS / SUGGESTIONS" â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
         <section className="mt-12 sm:mt-16 pt-8 border-t-3 border-black">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-2.5">
@@ -599,7 +600,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                       {item.name}
                     </h4>
                     <p className="text-[11px] text-slate-400 line-clamp-1 mt-0.5">
-                      {item.tagline || `${item.year} • Animated Series`}
+                      {item.tagline || `${item.year} â€¢ Animated Series`}
                     </p>
                   </div>
                 </div>

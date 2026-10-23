@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { CatalogFranchise, CatalogEpisode } from '../../types/media';
 import { getTmdbImageUrl } from '../../services/tmdb';
+import { warmEpisodeDebounced } from '../../services/edgeWarmingService';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 
@@ -32,6 +33,11 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
     if (franchise?.seasons && franchise.seasons.length > 0) {
       setSelectedSeasonNumber(franchise.seasons[0].seasonNumber);
       setEpisodeSearch('');
+      // Pre-warm lead episode immediately on modal open
+      const firstEp = franchise.seasons[0].episodes[0];
+      if (firstEp) {
+        warmEpisodeDebounced(firstEp, 50);
+      }
     }
   }, [franchise?.id]);
 
@@ -121,7 +127,7 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
                     {franchise.badge}
                   </span>
                   <span className="text-xs font-mono font-bold text-black bg-[#FFD600] border-2 border-black px-2 py-0.5 rounded-lg">
-                    ★ {franchise.rating}
+                    â˜… {franchise.rating}
                   </span>
                 </div>
                 <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-white font-display drop-shadow-md">
@@ -273,6 +279,9 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
                       <div
                         key={ep.id}
                         onClick={() => onPlayEpisode(franchise, ep)}
+                        onMouseEnter={() => warmEpisodeDebounced(ep, 200)}
+                        onFocus={() => warmEpisodeDebounced(ep, 200)}
+                        tabIndex={0}
                         className="group flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#141824] hover:bg-[#1d2334] border-2 border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000] transition-all cursor-pointer"
                       >
                         <div className="flex items-center gap-3 truncate min-w-0 flex-1">
@@ -314,7 +323,7 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
                               </h4>
                             </div>
                             <p className="text-[11px] font-mono text-slate-400 truncate max-w-lg mt-0.5">
-                              {ep.overview || (isMovie ? 'Hindi Dub • Full HD' : 'Hindi Dub • HD')}
+                              {ep.overview || (isMovie ? 'Hindi Dub â€¢ Full HD' : 'Hindi Dub â€¢ HD')}
                             </p>
                           </div>
                         </div>
@@ -322,7 +331,7 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
                         {/* Play Trigger */}
                         <div className="flex items-center gap-3 shrink-0">
                           <span className="text-xs font-bold text-black bg-[#CCFF00] border-2 border-black px-2.5 py-1 rounded-xl shadow-[1.5px_1.5px_0px_#000] group-hover:scale-105 transition-transform">
-                            ▶ Play
+                            â–¶ Play
                           </span>
                         </div>
                       </div>

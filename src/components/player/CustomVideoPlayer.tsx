@@ -6,7 +6,8 @@ import {
   RotateCw, Loader2, ShieldAlert, ExternalLink, Play, Pause,
   Maximize, Minimize, Lock, Unlock
 } from 'lucide-react';
-import { PlayableAsset } from '../../types/media';
+import { PlayableAsset, CatalogEpisode } from '../../types/media';
+import { warmNextEpisode } from '../../services/edgeWarmingService';
 import { PlaybackControls } from './PlaybackControls';
 import { openInExternalPlayer } from '../../services/externalPlayerService';
 import { StorageService } from '../../services/storage';
@@ -26,6 +27,7 @@ const KNOWN_MPEGTS_IDS = new Set([
 export interface CustomVideoPlayerProps {
   asset: PlayableAsset;
   onBack: () => void;
+  nextEpisode?: CatalogEpisode;
   onNextEpisode?: () => void;
   hasNextEpisode?: boolean;
   onPreviousEpisode?: () => void;
@@ -37,6 +39,7 @@ export interface CustomVideoPlayerProps {
 export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   asset,
   onBack,
+  nextEpisode,
   onNextEpisode,
   hasNextEpisode = false,
   onPreviousEpisode,
@@ -46,6 +49,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const hasWarmedNextEpisodeRef = useRef<boolean>(false);
   const hlsRef = useRef<Hls | null>(null);
   const mpegtsRef = useRef<mpegts.Player | null>(null);
   const controlsTimerRef = useRef<number | null>(null);
@@ -80,7 +84,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   // Subtitles
   const [currentSubtitle, setCurrentSubtitle] = useState<string | null>(null);
 
-  // Animated seek feedback for arrow keys and double-tap (±10s)
+  // Animated seek feedback for arrow keys and double-tap (Â±10s)
   const [seekFeedback, setSeekFeedback] = useState<{
     direction: 'rewind' | 'forward';
     seconds: number;
@@ -99,6 +103,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     setUseDrivePreview(false);
     setSourceIndex(0);
     setPlaybackError(null);
+    hasWarmedNextEpisodeRef.current = false;
   }, [asset.id]);
 
   // Transparent Movie Title Logo treatment
@@ -960,7 +965,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     resetControlsTimeout();
   };
 
-  // Seek with on-screen animated ±10s feedback (for Arrow Keys, double-tap, and skip buttons)
+  // Seek with on-screen animated Â±10s feedback (for Arrow Keys, double-tap, and skip buttons)
   const triggerSeekWithFeedback = (seconds: number) => {
     skipSeconds(seconds);
     const direction = seconds < 0 ? 'rewind' : 'forward';
@@ -1303,7 +1308,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     return () => document.removeEventListener('fullscreenchange', handleFsChange);
   }, []);
 
-  // ─── CASE A: STREAM NOT AVAILABLE FALLBACK ─────────────────────────────
+  // â”€â”€â”€ CASE A: STREAM NOT AVAILABLE FALLBACK â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (!asset.hasFullStream) {
     return (
       <div className="fixed inset-0 z-50 bg-[#0a0c14] flex flex-col justify-between overflow-y-auto">
@@ -1342,7 +1347,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     );
   }
 
-  // ─── CASE B: GOOGLE DRIVE EMBEDDED STREAM (QUOTA/FALLBACK) ─────────
+  // â”€â”€â”€ CASE B: GOOGLE DRIVE EMBEDDED STREAM (QUOTA/FALLBACK) â”€â”€â”€â”€â”€â”€â”€â”€â”€
   if (useDrivePreview && asset.fileId) {
     return (
       <div
@@ -1408,7 +1413,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     );
   }
 
-  // ─── CASE C: VERIFIED DIRECT PLAYBACK ─────────────────────────────
+  // â”€â”€â”€ CASE C: VERIFIED DIRECT PLAYBACK â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   return (
     <div
       ref={containerRef}
@@ -1446,6 +1451,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           if (videoRef.current) {
             const vTime = videoRef.current.currentTime;
             setCurrentTime(vTime);
+
+            // Proactive Edge Prefetch: Warm next episode during the last 60 seconds of playback
+            if (nextEpisode && duration > 60 && (duration - vTime) <= 60 && !hasWarmedNextEpisodeRef.current) {
+              hasWarmedNextEpisodeRef.current = true;
+              warmNextEpisode(nextEpisode);
+            }
 
             // Re-sync external audio stream using Phase-Locked Loop (PLL) micro-tuning
             if (audioRef.current && isExternalAudioActive && !audioRef.current.paused && !videoRef.current.paused) {
@@ -1623,7 +1634,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
               className="flex items-center gap-2.5 px-6 py-3.5 rounded-full bg-[#CCFF00] text-black font-black text-xs sm:text-sm border-3 border-black shadow-[4px_4px_0px_#000] cursor-pointer active:scale-95 transition-transform animate-in zoom-in-75 duration-150"
             >
               <Unlock className="w-5 h-5 stroke-[2.5]" />
-              <span>SCREEN LOCKED • TAP TO UNLOCK</span>
+              <span>SCREEN LOCKED â€¢ TAP TO UNLOCK</span>
             </button>
           )}
         </div>
@@ -1688,14 +1699,14 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           {(activeAudioUrl || (isDesktop && desktopTracks.length > 0)) && (
             <div className="mt-4 px-3.5 py-1 rounded-xl bg-black/85 border border-[#CCFF00]/40 text-[#CCFF00] font-mono text-[10px] sm:text-xs font-black tracking-wider uppercase shadow-[2px_2px_0px_#000] flex items-center gap-1.5 pointer-events-none">
               <span>
-                ▶ {desktopTracks.find(t => t.index === selectedAudioTrack)?.label || (selectedAudioTrack === 0 ? 'Japanese (Original)' : 'Hindi Dub')}
+                â–¶ {desktopTracks.find(t => t.index === selectedAudioTrack)?.label || (selectedAudioTrack === 0 ? 'Japanese (Original)' : 'Hindi Dub')}
               </span>
             </div>
           )}
         </div>
       )}
 
-      {/* Animated ±10s Seek Feedback Indicator (Left / Right Waves) */}
+      {/* Animated Â±10s Seek Feedback Indicator (Left / Right Waves) */}
       {seekFeedback && (
         <div
           key={seekFeedback.key}
