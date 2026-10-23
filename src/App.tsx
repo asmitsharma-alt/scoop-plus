@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { 
   Flame, Star, Tv, Sparkles, 
-  Clapperboard, Rocket, BookmarkCheck, Film, Zap
+  Clapperboard, Rocket, BookmarkCheck, Film, Zap, Sword, Skull
 } from 'lucide-react';
 import { TmdbMediaItem } from './types/tmdb';
 import { 
@@ -289,6 +289,8 @@ export default function App() {
   const bheemFranchise = franchises.find(f => f.id === 'chhotabheem') || franchises[0];
   const ben10Franchise = franchises.find(f => f.id === 'ben10') || franchises[0];
   const luckymanFranchise = franchises.find(f => f.id === 'luckyman');
+  const adventureTimeFranchise = franchises.find(f => f.id === 'adventure_time');
+  const haddiMeraBuddyFranchise = franchises.find(f => f.id === 'haddi_mera_buddy');
 
   return (
     <div className="min-h-screen bg-[#0a0b0f] text-slate-100 flex flex-col font-sans selection:bg-[#CCFF00] selection:text-black">
@@ -497,6 +499,34 @@ export default function App() {
                 franchise={luckymanFranchise}
                 onPlayEpisode={handlePlayEpisode}
                 onViewAll={() => setSelectedFranchise(luckymanFranchise)}
+              />
+            )}
+
+            {/* Rail 10: Adventure Time */}
+            {curatedRails.adventureTimeSeason1 && curatedRails.adventureTimeSeason1.length > 0 && adventureTimeFranchise && (
+              <EpisodeRail
+                title="Adventure Time with Finn & Jake"
+                badgeText="SEASON 01 • 28 EPISODES"
+                badgeColor="#F59E0B"
+                icon={<Sword className="w-4 h-4 text-black" />}
+                episodes={curatedRails.adventureTimeSeason1}
+                franchise={adventureTimeFranchise}
+                onPlayEpisode={handlePlayEpisode}
+                onViewAll={() => setSelectedFranchise(adventureTimeFranchise)}
+              />
+            )}
+
+            {/* Rail 11: Haddi Mera Buddy (Grim Adventures) */}
+            {curatedRails.haddiMeraBuddySeason1 && curatedRails.haddiMeraBuddySeason1.length > 0 && haddiMeraBuddyFranchise && (
+              <EpisodeRail
+                title="Haddi Mera Buddy"
+                badgeText="SEASON 01 • 36 EPISODES"
+                badgeColor="#10B981"
+                icon={<Skull className="w-4 h-4 text-black" />}
+                episodes={curatedRails.haddiMeraBuddySeason1}
+                franchise={haddiMeraBuddyFranchise}
+                onPlayEpisode={handlePlayEpisode}
+                onViewAll={() => setSelectedFranchise(haddiMeraBuddyFranchise)}
               />
             )}
           </>

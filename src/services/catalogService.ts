@@ -244,7 +244,9 @@ export class CatalogService {
         'pokemon': 'pokemon',
         'oggy': 'oggy',
         'chhota-bheem': 'chhotabheem',
-        'luckyman': 'luckyman'
+        'luckyman': 'luckyman',
+        'adventure-time': 'adventure_time',
+        'haddi-mera-buddy': 'haddi_mera_buddy'
       };
 
       const updatedFranchises = [...activeCatalog.franchises];
@@ -799,6 +801,8 @@ export class CatalogService {
     const doraemonTv = this.getFranchiseById('doraemon');
     const ben10 = this.getFranchiseById('ben10');
     const luckyman = this.getFranchiseById('luckyman');
+    const adventureTime = this.getFranchiseById('adventure_time');
+    const haddiMeraBuddy = this.getFranchiseById('haddi_mera_buddy');
 
     return {
       doraemonMovies: doraemonMovies?.seasons[0]?.episodes || [],
@@ -812,7 +816,9 @@ export class CatalogService {
       bheemTv: chhotaBheem?.seasons.find(s => !s.isMovie && !s.name.includes('Movies'))?.episodes || [],
       doraemonSeason1: doraemonTv?.seasons.find(s => s.seasonNumber === 1)?.episodes || [],
       ben10Season1: ben10?.seasons.find(s => s.seasonNumber === 1)?.episodes || [],
-      luckymanSeason1: luckyman?.seasons.find(s => s.seasonNumber === 1)?.episodes || []
+      luckymanSeason1: luckyman?.seasons.find(s => s.seasonNumber === 1)?.episodes || [],
+      adventureTimeSeason1: adventureTime?.seasons.find(s => s.seasonNumber === 1)?.episodes || [],
+      haddiMeraBuddySeason1: haddiMeraBuddy?.seasons.find(s => s.seasonNumber === 1)?.episodes || []
     };
   }
 

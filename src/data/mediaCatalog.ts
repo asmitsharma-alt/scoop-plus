@@ -44,6 +44,10 @@ export function getPlayableAssetForTitle(
       franchise = CatalogService.getFranchiseById('ben10');
     } else if (lower.includes('luckyman') || lower.includes('lucky man') || lower.includes('tottemo')) {
       franchise = CatalogService.getFranchiseById('luckyman');
+    } else if (lower.includes('adventure time') || lower.includes('finn and jake') || lower.includes('finn & jake')) {
+      franchise = CatalogService.getFranchiseById('adventure_time');
+    } else if (lower.includes('haddi') || lower.includes('billy and mandy') || lower.includes('billy & mandy') || lower.includes('grim adventures')) {
+      franchise = CatalogService.getFranchiseById('haddi_mera_buddy');
     }
   }
 

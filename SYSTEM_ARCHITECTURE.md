@@ -318,7 +318,7 @@ Maestro/
 │   │   └── externalPlayerService.ts    # Deep-linking for VLC / MPV / MX Player
 │   │
 │   ├── data/
-│   │   ├── catalog.json                # Bundled catalog (3,890+ episodes, 9 franchises)
+│   │   ├── catalog.json                # Bundled catalog (4,326 episodes, 11 franchises)
 │   │   └── mediaCatalog.ts             # Keyword resolver & title matching
 │   │
 │   ├── types/
@@ -350,7 +350,9 @@ Maestro/
 | **Shin-chan: The Movies**| `shinchan_movies`| 30623 | 1 | 15 | Blockbuster Theatrical Releases |
 | **Ben 10** | `ben10` | 4686 | 17 | 227 | Complete Classic to Reboot |
 | **Lucky Man** | `luckyman` | 152487 | 1 | 50 | 1080p Remastered Multi-Audio |
-| **TOTAL** | **9 Franchises** | — | **84** | **3,890 Episodes**| — |
+| **Adventure Time** | `adventure_time` | 15260 | 10 | 289 | 1080p Complete Series & Specials |
+| **Haddi Mera Buddy** | `haddi_mera_buddy` | 897 | 6 | 147 | 576p WEB-DL Multi-Audio (Hindi Dub) |
+| **TOTAL** | **11 Franchises** | — | **100** | **4,326 Episodes**| — |
 
 ---
 
