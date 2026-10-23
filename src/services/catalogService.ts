@@ -11,12 +11,12 @@ import { TmdbMediaItem } from '../types/tmdb';
 import { CatalogCache } from './catalogCache';
 
 /**
- * Backend Proxy URL (Zoho Catalyst AppSail)
+ * Backend Proxy URL (Cloudflare Worker)
  */
 export const SERVER_PROXY_URL = 
   (import.meta.env?.VITE_SERVER_PROXY_URL as string) ||
   (import.meta.env?.VITE_CLOUDFLARE_PROXY_URL as string) || 
-  'https://cartoon-server-50046883835.development.catalystappsail.in';
+  'https://cinestream-proxy.asmit-sharma.workers.dev';
 
 // In-memory catalog state (initialized synchronously with raw bundled JSON for 0ms cold boot)
 let activeCatalog: FullCatalog = rawCatalog as unknown as FullCatalog;
@@ -607,24 +607,15 @@ export class CatalogService {
       episode = targetSeason.episodes[0];
     }
 
-    // Resolve High-Speed Stream URL via Catalyst AppSail Proxy
+    // Resolve High-Speed Stream URL via Cloudflare Worker Proxy
     let primaryStreamUrl = '';
-    if (episode.catalystKey) {
+    if (episode.fileId) {
+      primaryStreamUrl = `${SERVER_PROXY_URL}/stream?id=${episode.fileId}`;
+    } else if (episode.catalystKey) {
       primaryStreamUrl = `${SERVER_PROXY_URL}/api/stream?key=${encodeURIComponent(episode.catalystKey)}`;
-    } else if (episode.streamUrl && episode.streamUrl.includes('catalystappsail.in')) {
-      primaryStreamUrl = episode.streamUrl;
-    } else if (episode.streamUrl && episode.streamUrl.includes('workers.dev')) {
-      // Replace legacy cloudflare proxy with Catalyst AppSail
-      primaryStreamUrl = episode.fileId 
-        ? `${SERVER_PROXY_URL}/stream?id=${episode.fileId}`
-        : episode.streamUrl;
     } else if (episode.streamUrl && !episode.streamUrl.includes('drive.google.com') && !episode.streamUrl.includes('drive.usercontent')) {
       primaryStreamUrl = episode.streamUrl;
     }
-
-    const proxyFileUrl = episode.fileId 
-      ? `${SERVER_PROXY_URL}/stream?id=${episode.fileId}` 
-      : '';
 
     const directGdriveUrl = episode.fileId 
       ? `https://drive.usercontent.google.com/download?id=${episode.fileId}&export=download&confirm=t` 
@@ -632,7 +623,7 @@ export class CatalogService {
 
     const sources: PlayableSource[] = [];
 
-    // 1. Primary Catalyst AppSail Proxy Stream (Supports HTTP 206 Partial Content, CORS *, 0ms buffer)
+    // 1. Primary Cloudflare Worker Proxy Stream (Supports HTTP 206 Partial Content, CORS *, 0ms buffer)
     if (primaryStreamUrl) {
       sources.push({
         url: primaryStreamUrl,
@@ -642,18 +633,8 @@ export class CatalogService {
       });
     }
 
-    // 2. Secondary AppSail Proxy Stream by File ID (if different)
-    if (proxyFileUrl && proxyFileUrl !== primaryStreamUrl) {
-      sources.push({
-        url: proxyFileUrl,
-        type: 'mp4' as const,
-        quality: episode.sizeMb ? `High-Speed Stream (${episode.sizeMb}MB)` : 'High-Speed Stream (1080p)',
-        isAuthorized: true
-      });
-    }
-
-    // 3. Fallback: Direct Google Drive Origin
-    if (directGdriveUrl && directGdriveUrl !== primaryStreamUrl && directGdriveUrl !== proxyFileUrl) {
+    // 2. Fallback: Direct Google Drive Origin
+    if (directGdriveUrl && directGdriveUrl !== primaryStreamUrl) {
       sources.push({
         url: directGdriveUrl,
         type: 'mp4' as const,
@@ -783,6 +764,7 @@ export class CatalogService {
     const oggy = this.getFranchiseById('oggy');
     const chhotaBheem = this.getFranchiseById('chhotabheem');
     const doraemonTv = this.getFranchiseById('doraemon');
+    const ben10 = this.getFranchiseById('ben10');
 
     return {
       doraemonMovies: doraemonMovies?.seasons[0]?.episodes || [],
@@ -794,7 +776,8 @@ export class CatalogService {
       oggySeason1: oggy?.seasons.find(s => s.seasonNumber === 1)?.episodes || [],
       bheemMovies: chhotaBheem?.seasons.find(s => s.isMovie || s.name.includes('Movies'))?.episodes || [],
       bheemTv: chhotaBheem?.seasons.find(s => !s.isMovie && !s.name.includes('Movies'))?.episodes || [],
-      doraemonSeason1: doraemonTv?.seasons.find(s => s.seasonNumber === 1)?.episodes || []
+      doraemonSeason1: doraemonTv?.seasons.find(s => s.seasonNumber === 1)?.episodes || [],
+      ben10Season1: ben10?.seasons.find(s => s.seasonNumber === 1)?.episodes || []
     };
   }
 

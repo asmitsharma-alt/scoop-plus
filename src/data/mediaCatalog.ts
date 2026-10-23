@@ -40,6 +40,8 @@ export function getPlayableAssetForTitle(
       franchise = CatalogService.getFranchiseById('oggy');
     } else if (lower.includes('bheem')) {
       franchise = CatalogService.getFranchiseById('chhotabheem');
+    } else if (lower.includes('ben 10') || lower.includes('ben10') || lower.includes('omnitrix')) {
+      franchise = CatalogService.getFranchiseById('ben10');
     }
   }
 

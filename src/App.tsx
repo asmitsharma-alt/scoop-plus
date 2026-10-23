@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { 
   Flame, Star, Tv, Sparkles, 
-  Clapperboard, Rocket, BookmarkCheck, Film
+  Clapperboard, Rocket, BookmarkCheck, Film, Zap
 } from 'lucide-react';
 import { TmdbMediaItem } from './types/tmdb';
 import { 
@@ -287,6 +287,7 @@ export default function App() {
   const shinchanFranchise = franchises.find(f => f.id === 'shinchan') || franchises[0];
   const oggyFranchise = franchises.find(f => f.id === 'oggy') || franchises[0];
   const bheemFranchise = franchises.find(f => f.id === 'chhotabheem') || franchises[0];
+  const ben10Franchise = franchises.find(f => f.id === 'ben10') || franchises[0];
 
   return (
     <div className="min-h-screen bg-[#0a0b0f] text-slate-100 flex flex-col font-sans selection:bg-[#CCFF00] selection:text-black">
@@ -469,6 +470,20 @@ export default function App() {
               onPlayEpisode={handlePlayEpisode}
               onViewAll={() => setSelectedFranchise(doraemonTvFranchise)}
             />
+
+            {/* Rail 8: Ben 10 Omnitrix Alien Saga */}
+            {curatedRails.ben10Season1 && curatedRails.ben10Season1.length > 0 && (
+              <EpisodeRail
+                title="Ben 10: Omnitrix Origins"
+                badgeText="CLASSIC • SEASON 01"
+                badgeColor="#00FF66"
+                icon={<Zap className="w-4 h-4 text-[#00FF66]" />}
+                episodes={curatedRails.ben10Season1}
+                franchise={ben10Franchise}
+                onPlayEpisode={handlePlayEpisode}
+                onViewAll={() => setSelectedFranchise(ben10Franchise)}
+              />
+            )}
           </>
         )}
 
