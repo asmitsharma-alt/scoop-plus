@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Play, Pause, RotateCcw, RotateCw, Volume2, VolumeX, 
   Maximize, Minimize, PictureInPicture, Settings, 
@@ -77,6 +77,10 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
 
   const isAnyMenuOpen = showSettingsMenu || showSubtitlesMenu || showAudioMenu;
 
+  const settingsRef = useRef<HTMLDivElement>(null);
+  const audioRef = useRef<HTMLDivElement>(null);
+  const subtitlesRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     onMenuOpenChange?.(isAnyMenuOpen);
   }, [isAnyMenuOpen, onMenuOpenChange]);
@@ -86,6 +90,37 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
     setShowSubtitlesMenu(false);
     setShowAudioMenu(false);
   };
+
+  // Close menus on outside click or Escape key (Desktop)
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (showSettingsMenu && settingsRef.current && !settingsRef.current.contains(target)) {
+        setShowSettingsMenu(false);
+      }
+      if (showAudioMenu && audioRef.current && !audioRef.current.contains(target)) {
+        setShowAudioMenu(false);
+      }
+      if (showSubtitlesMenu && subtitlesRef.current && !subtitlesRef.current.contains(target)) {
+        setShowSubtitlesMenu(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isAnyMenuOpen) {
+        closeAllMenus();
+      }
+    };
+
+    if (isAnyMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+      window.addEventListener('keydown', handleKeyDown);
+    }
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isAnyMenuOpen, showSettingsMenu, showAudioMenu, showSubtitlesMenu]);
 
   const formatTime = (seconds: number) => {
     if (isNaN(seconds) || seconds <= 0 || !isFinite(seconds)) return '00:00';
@@ -117,7 +152,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
       ───────────────────────────────────────────────────────────── */}
       {isAnyMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+          className="md:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
           onClick={closeAllMenus}
         />
       )}
@@ -637,7 +672,7 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
         {/* Right Side: Speed, Subtitles, Settings, PiP, Fullscreen */}
         <div className="flex items-center gap-1.5 sm:gap-2 relative">
           {subtitles.length > 0 && (
-            <div className="relative">
+            <div className="relative" ref={subtitlesRef}>
               <button
                 onClick={() => {
                   setShowSubtitlesMenu(!showSubtitlesMenu);
@@ -645,19 +680,80 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                   setShowAudioMenu(false);
                 }}
                 className={`p-2 rounded-lg border cursor-pointer transition-colors ${
-                  currentSubtitle
+                  showSubtitlesMenu || currentSubtitle
                     ? 'bg-[#C4B5FD] text-black border-black font-bold shadow-[2px_2px_0px_#000]'
                     : 'text-slate-300 hover:text-white border-transparent hover:bg-white/10'
                 }`}
                 title="Subtitles (C)"
+                aria-label="Subtitles"
               >
                 <Subtitles className="w-4 h-4" />
               </button>
+
+              {/* Desktop Subtitles Menu */}
+              {showSubtitlesMenu && (
+                <div 
+                  onClick={(e) => e.stopPropagation()}
+                  className="hidden md:flex flex-col absolute bottom-full right-0 mb-3 w-64 bg-[#121622]/98 backdrop-blur-2xl border-2 border-black rounded-2xl p-3.5 shadow-[4px_4px_0px_#000] z-50 animate-in fade-in zoom-in-95 duration-150 gap-2.5 text-slate-200 select-none"
+                >
+                  <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
+                    <div className="flex items-center gap-1.5">
+                      <Subtitles className="w-3.5 h-3.5 text-[#C4B5FD]" />
+                      <span className="font-mono text-xs uppercase font-black tracking-wider text-slate-200">
+                        Subtitles
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => setShowSubtitlesMenu(false)}
+                      className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-slate-400 hover:text-white transition-all cursor-pointer"
+                      title="Close"
+                      aria-label="Close Subtitles Menu"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-0.5">
+                    <button
+                      onClick={() => {
+                        desktopPlayer.triggerHaptic();
+                        onSubtitleChange?.(null);
+                        setShowSubtitlesMenu(false);
+                      }}
+                      className={`min-h-[40px] px-3 py-2 rounded-xl flex items-center justify-between font-bold text-xs cursor-pointer border-2 transition-all ${
+                        currentSubtitle === null
+                          ? 'bg-[#CCFF00] text-black border-black font-black shadow-[2px_2px_0px_#000]'
+                          : 'bg-slate-800/80 hover:bg-slate-700 text-slate-200 border-white/10'
+                      }`}
+                    >
+                      <span>Off</span>
+                      {currentSubtitle === null && <Check className="w-4 h-4 text-black stroke-[3]" />}
+                    </button>
+                    {subtitles.map((sub) => (
+                      <button
+                        key={sub.lang}
+                        onClick={() => {
+                          desktopPlayer.triggerHaptic('medium');
+                          onSubtitleChange?.(sub.lang);
+                          setShowSubtitlesMenu(false);
+                        }}
+                        className={`min-h-[40px] px-3 py-2 rounded-xl flex items-center justify-between font-bold text-xs cursor-pointer border-2 transition-all ${
+                          currentSubtitle === sub.lang
+                            ? 'bg-[#C4B5FD] text-black border-black font-black shadow-[2px_2px_0px_#000]'
+                            : 'bg-slate-800/80 hover:bg-slate-700 text-slate-200 border-white/10'
+                        }`}
+                      >
+                        <span>{sub.label}</span>
+                        {currentSubtitle === sub.lang && <Check className="w-4 h-4 text-black stroke-[3]" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
           {audioTracks && audioTracks.length > 1 && (
-            <div className="relative">
+            <div className="relative" ref={audioRef}>
               <button
                 onClick={() => {
                   setShowAudioMenu(!showAudioMenu);
@@ -674,10 +770,58 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
               >
                 <Languages className="w-4 h-4" />
               </button>
+
+              {/* Desktop Audio Menu */}
+              {showAudioMenu && (
+                <div 
+                  onClick={(e) => e.stopPropagation()}
+                  className="hidden md:flex flex-col absolute bottom-full right-0 mb-3 w-64 bg-[#121622]/98 backdrop-blur-2xl border-2 border-black rounded-2xl p-3.5 shadow-[4px_4px_0px_#000] z-50 animate-in fade-in zoom-in-95 duration-150 gap-2.5 text-slate-200 select-none"
+                >
+                  <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
+                    <div className="flex items-center gap-1.5">
+                      <Languages className="w-3.5 h-3.5 text-[#CCFF00]" />
+                      <span className="font-mono text-xs uppercase font-black tracking-wider text-slate-200">
+                        Audio Track
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => setShowAudioMenu(false)}
+                      className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-slate-400 hover:text-white transition-all cursor-pointer"
+                      title="Close"
+                      aria-label="Close Audio Menu"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-0.5">
+                    {audioTracks.map((trk) => (
+                      <button
+                        key={trk.index}
+                        onClick={() => {
+                          desktopPlayer.triggerHaptic('medium');
+                          onAudioTrackChange?.(trk.index);
+                          setShowAudioMenu(false);
+                        }}
+                        className={`min-h-[40px] px-3 py-2 rounded-xl flex items-center justify-between font-bold text-xs cursor-pointer border-2 transition-all ${
+                          currentAudioTrack === trk.index
+                            ? 'bg-[#CCFF00] text-black border-black font-black shadow-[2px_2px_0px_#000]'
+                            : 'bg-slate-800/80 hover:bg-slate-700 text-slate-200 border-white/10'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <Languages className={`w-3.5 h-3.5 ${currentAudioTrack === trk.index ? 'text-black' : 'text-slate-400'}`} />
+                          <span>{trk.label}</span>
+                        </div>
+                        {currentAudioTrack === trk.index && <Check className="w-4 h-4 text-black stroke-[3]" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          <div className="relative">
+          <div className="relative" ref={settingsRef}>
             <button
               onClick={() => {
                 setShowSettingsMenu(!showSettingsMenu);
@@ -690,9 +834,145 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                   : 'text-slate-300 hover:text-white border-transparent hover:bg-white/10'
               }`}
               title="Settings"
+              aria-label="Settings"
             >
               <Settings className="w-4 h-4" />
             </button>
+
+            {/* Desktop Settings Popup */}
+            {showSettingsMenu && (
+              <div 
+                onClick={(e) => e.stopPropagation()}
+                className="hidden md:flex flex-col absolute bottom-full right-0 mb-3 w-80 bg-[#121622]/98 backdrop-blur-2xl border-2 border-black rounded-2xl p-4 shadow-[4px_4px_0px_#000] z-50 animate-in fade-in zoom-in-95 duration-150 gap-3.5 text-slate-200 select-none"
+              >
+                {/* Header */}
+                <div className="flex items-center justify-between pb-2 border-b border-white/10">
+                  <div className="flex items-center gap-2">
+                    <SlidersHorizontal className="w-4 h-4 text-[#CCFF00]" />
+                    <span className="font-mono text-xs uppercase font-black tracking-wider text-slate-200">
+                      Playback Settings
+                    </span>
+                  </div>
+                  <button 
+                    onClick={() => setShowSettingsMenu(false)}
+                    className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-slate-400 hover:text-white transition-all cursor-pointer"
+                    title="Close"
+                    aria-label="Close Settings Menu"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {/* Speed Selector */}
+                <div>
+                  <span className="text-[11px] font-mono uppercase font-black text-slate-400 block mb-1.5">
+                    Playback Speed
+                  </span>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {[0.75, 1, 1.25, 1.5, 2].map((spd) => (
+                      <button
+                        key={spd}
+                        onClick={() => {
+                          desktopPlayer.triggerHaptic();
+                          onSpeedChange(spd);
+                          setShowSettingsMenu(false);
+                        }}
+                        className={`py-1.5 rounded-xl font-mono text-xs font-bold cursor-pointer flex items-center justify-center border-2 transition-all ${
+                          playbackSpeed === spd
+                            ? 'bg-[#CCFF00] text-black border-black font-black shadow-[2px_2px_0px_#000]'
+                            : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border-white/10'
+                        }`}
+                      >
+                        {spd}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Video Fit / Aspect Ratio Mode */}
+                {onScaleTypeChange && (
+                  <div className="pt-2 border-t border-white/10">
+                    <span className="text-[11px] font-mono uppercase font-black text-slate-400 block mb-1.5">
+                      Video Display Mode
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        { id: 'FIT', label: 'Fit' },
+                        { id: 'FILL', label: 'Fill' },
+                        { id: '16:9', label: '16:9' }
+                      ].map((m) => (
+                        <button
+                          key={m.id}
+                          onClick={() => {
+                            desktopPlayer.triggerHaptic();
+                            onScaleTypeChange(m.id);
+                          }}
+                          className={`py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 border-2 transition-all ${
+                            scaleType === m.id
+                              ? 'bg-[#CCFF00] text-black border-black font-black shadow-[2px_2px_0px_#000]'
+                              : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border-white/10'
+                          }`}
+                        >
+                          <Crop className="w-3.5 h-3.5" />
+                          <span>{m.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Audio Tracks (if multiple) */}
+                {audioTracks && audioTracks.length > 1 && (
+                  <div className="pt-2 border-t border-white/10">
+                    <span className="text-[11px] font-mono uppercase font-black text-slate-400 block mb-1.5">
+                      Audio Track (Language)
+                    </span>
+                    <div className="flex flex-col gap-1 max-h-36 overflow-y-auto pr-0.5">
+                      {audioTracks.map((trk) => (
+                        <button
+                          key={trk.index}
+                          onClick={() => {
+                            desktopPlayer.triggerHaptic('medium');
+                            onAudioTrackChange?.(trk.index);
+                          }}
+                          className={`min-h-[38px] px-3 py-1.5 rounded-xl flex items-center justify-between font-bold text-xs cursor-pointer border-2 transition-all ${
+                            currentAudioTrack === trk.index
+                              ? 'bg-[#CCFF00] text-black border-black font-black shadow-[2px_2px_0px_#000]'
+                              : 'bg-slate-800/80 hover:bg-slate-700 text-slate-200 border-white/10'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Languages className={`w-3.5 h-3.5 ${currentAudioTrack === trk.index ? 'text-black' : 'text-slate-400'}`} />
+                            <span>{trk.label}</span>
+                          </div>
+                          {currentAudioTrack === trk.index && <Check className="w-4 h-4 text-black stroke-[3]" />}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* External Player Option */}
+                {onOpenExternalPlayer && (
+                  <div className="pt-2 border-t border-white/10">
+                    <button
+                      onClick={() => {
+                        desktopPlayer.triggerHaptic();
+                        onOpenExternalPlayer();
+                        setShowSettingsMenu(false);
+                      }}
+                      className="w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-[#CCFF00] hover:text-black hover:border-black border border-white/15 text-slate-200 font-bold text-xs cursor-pointer transition-all group/ext shadow-[2px_2px_0px_#000]"
+                    >
+                      <div className="flex items-center gap-2">
+                        <ExternalLink className="w-4 h-4 text-[#CCFF00] group-hover/ext:text-black transition-colors" />
+                        <span>Open in External Player (VLC)</span>
+                      </div>
+                      <span className="font-mono text-[9px] text-slate-400 group-hover/ext:text-black font-black transition-colors">VLC / MX</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <button

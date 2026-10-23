@@ -12,7 +12,6 @@ import {
 import { CatalogService } from '../../services/catalogService';
 import { getTmdbImageUrl } from '../../services/tmdb';
 import { CustomVideoPlayer } from '../player/CustomVideoPlayer';
-import { isDesktopApp } from '../../services/desktopBridge';
 import { openInExternalPlayer } from '../../services/externalPlayerService';
 import { Badge } from '../ui/Badge';
 
@@ -144,7 +143,7 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   }, [allFranchises, franchise?.id]);
 
   return (
-    <div className={`min-h-screen ${isDesktopApp() ? 'bg-transparent' : 'bg-[#07090e]'} text-slate-100 flex flex-col`}>
+    <div className="min-h-screen bg-[#07090e] text-slate-100 flex flex-col">
       {/* ─── 1. TOP SUB-NAV BAR (Desktop/Tablet Breadcrumbs) ───────── */}
       <header className="hidden sm:block sticky top-0 z-40 bg-[#0d111a]/95 backdrop-blur-md border-b-3 border-black px-4 sm:px-6 py-3">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">

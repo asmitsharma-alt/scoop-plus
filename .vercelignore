@@ -1,14 +1,6 @@
-/desktop/
-/desktop-dist/
-/android/
-/android-dist/
-/src-tauri/
-/.playwright-cli/
+/cloudflare-worker/
 /scripts/
-/scratch/
-*.apk
-*.exe
-*.mkv
+/New folder/
 *.mp4
-*.zip
-catalog_audit_results.json
+*.mkv
+*.webm

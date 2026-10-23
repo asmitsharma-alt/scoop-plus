@@ -6,7 +6,6 @@ node_modules/
 # Production build
 dist/
 dist-ssr/
-scratch/
 
 # Environment variables
 .env
@@ -36,34 +35,13 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
+# Vercel & Wrangler
 .vercel
-.playwright-cli/
-catalog_audit_results.json
+.wrangler
+New folder/
 
 # Local test media files
 *.mp4
 *.mkv
 *.webm
 *.avi
-
-# Desktop application builds
-desktop-dist/
-desktop/bin/
-desktop/obj/
-
-# Android application builds
-android-dist/
-android/.gradle/
-android/app/build/
-android/local.properties
-android/app/src/main/assets/public/
-android/app/src/main/assets/capacitor.config.json
-scoopplus_*.png
-
-# Tauri application builds
-src-tauri/target/
-src-tauri/gen/
-
-
-
-

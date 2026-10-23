@@ -18,8 +18,6 @@ import { useCatalog } from './hooks/useCatalog';
 import { getPlayableAssetForTitle } from './data/mediaCatalog';
 
 // UI & Layout Components
-import { DesktopTitleBar } from './components/desktop/DesktopTitleBar';
-import { isDesktopApp, desktopPlayer } from './services/desktopBridge';
 import { Navbar, NavRoute } from './components/layout/Navbar';
 import { MobileNav } from './components/layout/MobileNav';
 import { Footer } from './components/layout/Footer';
@@ -231,8 +229,16 @@ export default function App() {
       cwItem.seasonNumber || 1,
       cwItem.episodeNumber || 1
     );
-    asset.posterPath = cwItem.posterPath;
-    asset.backdropPath = cwItem.backdropPath;
+
+    if (!asset || !asset.hasFullStream || asset.sources.length === 0) {
+      showToast('error', 'Title Unavailable', 'This title is not playable and has been removed from your list.');
+      StorageService.removeProgress(cwItem.id);
+      setContinueWatching(StorageService.getContinueWatchingList());
+      return;
+    }
+
+    asset.posterPath = cwItem.posterPath || asset.posterPath;
+    asset.backdropPath = cwItem.backdropPath || asset.backdropPath;
 
     setActivePlayerAsset(asset);
   };
@@ -283,18 +289,15 @@ export default function App() {
   const bheemFranchise = franchises.find(f => f.id === 'chhotabheem') || franchises[0];
 
   return (
-    <div className={`min-h-screen ${activePlayerAsset && isDesktopApp() ? 'bg-transparent' : 'bg-[#0a0b0f]'} text-slate-100 flex flex-col font-sans selection:bg-[#CCFF00] selection:text-black`}>
+    <div className="min-h-screen bg-[#0a0b0f] text-slate-100 flex flex-col font-sans selection:bg-[#CCFF00] selection:text-black">
       {activePlayerAsset ? (
-        <div className={`fixed inset-0 z-50 overflow-y-auto ${isDesktopApp() ? 'bg-transparent' : 'bg-[#07090e]'} flex flex-col`}>
-          <DesktopTitleBar />
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-[#07090e] flex flex-col">
           <div className="flex-1">
             <WatchPage
               asset={activePlayerAsset}
               franchise={currentWatchFranchise}
               allFranchises={franchises}
               onBack={() => {
-                desktopPlayer.toggleFullscreen(false);
-                desktopPlayer.stop();
                 setActivePlayerAsset(null);
                 setContinueWatching(StorageService.getContinueWatchingList());
               }}
@@ -320,9 +323,6 @@ export default function App() {
         </div>
       ) : (
         <>
-          {/* Desktop Native Title Bar for Tauri Frameless Mode */}
-          <DesktopTitleBar />
-          
           {/* Primary Top Navigation Bar */}
           <Navbar
             currentRoute={currentRoute}
@@ -700,7 +700,11 @@ export default function App() {
             }
             // Fallback play
             const asset = getPlayableAssetForTitle(item.id, item.media_type || 'tv', item.title || item.name || '', null, seasonNum, epNum);
-            setActivePlayerAsset(asset);
+            if (asset && asset.hasFullStream && asset.sources.length > 0) {
+              setActivePlayerAsset(asset);
+            } else {
+              showToast('error', 'Title Unavailable', 'This title is not currently playable in our catalog.');
+            }
           }}
           onWatchTrailer={(_, key) => {
             if (key) {

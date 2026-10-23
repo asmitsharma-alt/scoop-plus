@@ -67,7 +67,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search 3,557 anime & cartoon episodes, movies, seasons (e.g. Pikachu, S01E05, Dinosaur)..."
+            placeholder="Search 3,610 verified anime & cartoon episodes, movies, seasons (e.g. Pikachu, S01E05, Dinosaur)..."
             className="w-full bg-[#141824] border-2 border-black rounded-2xl pl-12 pr-10 py-3.5 text-sm sm:text-base font-bold text-white placeholder:text-slate-500 shadow-[4px_4px_0px_#000] outline-none focus:border-[#CCFF00] transition-all"
           />
           {query && (

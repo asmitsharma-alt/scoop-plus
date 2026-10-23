@@ -4,7 +4,7 @@ import { CatalogService } from '../services/catalogService';
 
 /**
  * Resolves a playable asset for any title or episode.
- * Exclusively indexes and streams the 3,557 video assets provided in the JSON files.
+ * Exclusively indexes and streams verified, playable video assets.
  */
 export function getPlayableAssetForTitle(
   tmdbId: number,
@@ -14,7 +14,7 @@ export function getPlayableAssetForTitle(
   seasonNumber: number = 1,
   episodeNumber: number = 1,
   franchiseId?: string
-): PlayableAsset {
+): PlayableAsset | null {
   // 1. Try resolving through franchiseId or tmdbId
   let franchise = franchiseId ? CatalogService.getFranchiseById(franchiseId) : undefined;
   if (!franchise) {
@@ -45,21 +45,11 @@ export function getPlayableAssetForTitle(
 
   if (franchise) {
     const asset = CatalogService.getPlayableAsset(franchise.id, seasonNumber, episodeNumber);
-    if (asset) {
+    if (asset && asset.hasFullStream && asset.sources.length > 0) {
       asset.trailerKey = trailerKey || null;
       return asset;
     }
   }
 
-  // Fallback safe asset
-  return {
-    id: `asset_${mediaType}_${tmdbId}_s${seasonNumber}_e${episodeNumber}`,
-    tmdbId,
-    mediaType,
-    title: titleName,
-    hasFullStream: false,
-    trailerKey: trailerKey || null,
-    licenseNotice: 'Media stream not found in the verified JSON catalog.',
-    sources: []
-  };
+  return null;
 }

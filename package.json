@@ -7,16 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node scripts/verify-ott.cjs",
-    "desktop:run": "dotnet run --project desktop/ScoopPlus.csproj",
-    "desktop:build": "npm run build && dotnet publish desktop/ScoopPlus.csproj -c Release -r win-x64 --self-contained false -o desktop-dist",
-    "desktop:tauri:run": "powershell -Command \"Start-Process src-tauri/target/debug/ScoopPlus.exe\"",
-    "desktop:tauri:build": "npm run build && cd src-tauri && cargo build --release && cd ..",
-    "desktop:tauri:dev": "npx @tauri-apps/cli dev",
-    "android:build": "npm run build && powershell -Command \"Copy-Item dist/* android/app/src/main/assets/ -Recurse -Force\" && cd android && .\\gradlew.bat assembleDebug && cd .. && powershell -Command \"Copy-Item android/app/build/outputs/apk/debug/app-debug.apk android-dist/ScoopPlus.apk -Force\""
+    "test": "node scripts/verify-ott.cjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.12.4",
     "clsx": "^2.1.1",
     "hls.js": "^1.5.20",
     "lucide-react": "^1.16.0",

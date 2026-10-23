@@ -363,24 +363,54 @@ export class CatalogService {
   }
 
   /**
-   * Get all primary franchises
+   * Validates whether an episode has a real, working playable stream source
    */
-  static getAllFranchises(): CatalogFranchise[] {
-    return activeCatalog.franchises;
+  static isEpisodePlayable(ep: CatalogEpisode): boolean {
+    if (!ep) return false;
+    const fid = ep.fileId;
+    if (fid && !fid.startsWith('local-') && fid.length >= 15) return true;
+    if (ep.catalystKey && ep.catalystKey.trim().length > 0) return true;
+    if (ep.streamUrl && !ep.streamUrl.includes('local-') && !ep.streamUrl.includes('archive.org')) return true;
+    return false;
   }
 
   /**
-   * Get franchise by ID ('pokemon', 'doraemon', 'shinchan', 'oggy', 'doraemon_movies', 'chhotabheem')
+   * Get all verified playable franchises
+   */
+  static getAllFranchises(): CatalogFranchise[] {
+    return activeCatalog.franchises
+      .filter(f => f.id !== 'cinema')
+      .map(f => {
+        const playableSeasons = f.seasons
+          .map(s => ({
+            ...s,
+            episodes: s.episodes.filter(ep => this.isEpisodePlayable(ep))
+          }))
+          .filter(s => s.episodes.length > 0);
+
+        const totalPlayable = playableSeasons.reduce((acc, s) => acc + s.episodes.length, 0);
+
+        return {
+          ...f,
+          seasons: playableSeasons,
+          totalEpisodes: totalPlayable
+        };
+      })
+      .filter(f => f.totalEpisodes > 0);
+  }
+
+  /**
+   * Get franchise by ID ('pokemon', 'doraemon', 'shinchan', 'oggy', 'doraemon_movies', 'chhotabheem', 'shinchan_movies')
    */
   static getFranchiseById(id: string): CatalogFranchise | undefined {
-    return activeCatalog.franchises.find(f => f.id === id);
+    return this.getAllFranchises().find(f => f.id === id);
   }
 
   /**
    * Get franchise by TMDB ID
    */
   static getFranchiseByTmdbId(tmdbId: number): CatalogFranchise | undefined {
-    return activeCatalog.franchises.find(f => f.tmdbId === tmdbId);
+    return this.getAllFranchises().find(f => f.tmdbId === tmdbId);
   }
 
   /**
@@ -632,6 +662,11 @@ export class CatalogService {
       });
     }
 
+    // Do not return unplayable assets
+    if (sources.length === 0) {
+      return null;
+    }
+
     const isMovie = Boolean(
       episode.isMovie || 
       franchise.mediaType === 'movie' || 
@@ -713,7 +748,7 @@ export class CatalogService {
     // Check query tokens
     const tokens = cleanQ.split(/\s+/).filter(Boolean);
 
-    for (const franchise of activeCatalog.franchises) {
+    for (const franchise of this.getAllFranchises()) {
       const franchiseMatches = tokens.every(t => 
         franchise.name.toLowerCase().includes(t) || 
         franchise.id.toLowerCase().includes(t)
@@ -721,6 +756,7 @@ export class CatalogService {
 
       for (const season of franchise.seasons) {
         for (const ep of season.episodes) {
+          if (!this.isEpisodePlayable(ep)) continue;
           const epSearchText = `${franchise.name} ${season.name} ${ep.title} ${ep.cleanTitle} ${ep.filename}`.toLowerCase();
           
           const isMatch = franchiseMatches || tokens.every(t => epSearchText.includes(t));
