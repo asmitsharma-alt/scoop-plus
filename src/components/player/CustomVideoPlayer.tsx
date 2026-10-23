@@ -51,6 +51,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const hasWarmedNextEpisodeRef = useRef<boolean>(false);
+  const savedTimeRef = useRef<number>(0);
+  const savedPlayStateRef = useRef<boolean>(true);
+  const tierPassesRef = useRef<number>(0);
   const hlsRef = useRef<Hls | null>(null);
   const mpegtsRef = useRef<mpegts.Player | null>(null);
   const controlsTimerRef = useRef<number | null>(null);
@@ -105,6 +108,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     setSourceIndex(0);
     setPlaybackError(null);
     hasWarmedNextEpisodeRef.current = false;
+    savedTimeRef.current = 0;
+    savedPlayStateRef.current = true;
+    tierPassesRef.current = 0;
   }, [asset.id]);
 
   // Transparent Movie Title Logo treatment
@@ -455,6 +461,70 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       asset.episodeNumber
     );
 
+    let stallTimer: ReturnType<typeof setTimeout> | null = null;
+    let initialLoadTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearStallTimer = () => {
+      if (stallTimer) {
+        clearTimeout(stallTimer);
+        stallTimer = null;
+      }
+    };
+
+    const triggerTierFailover = (reason: string) => {
+      if (!isCurrentStream) return;
+      clearStallTimer();
+      if (initialLoadTimer) {
+        clearTimeout(initialLoadTimer);
+        initialLoadTimer = null;
+      }
+
+      if (videoRef.current) {
+        savedTimeRef.current = videoRef.current.currentTime || savedTimeRef.current || 0;
+        savedPlayStateRef.current = !videoRef.current.paused || isPlaying;
+      }
+
+      if (!asset.sources || asset.sources.length <= 1) {
+        if (asset.fileId && !asset.fileId.startsWith('local-')) {
+          setUseDrivePreview(true);
+        }
+        return;
+      }
+
+      const totalSources = asset.sources.length;
+      if (sourceIndex < totalSources - 1) {
+        console.warn(`[Tier Failover] ${reason} on Tier ${sourceIndex + 1}. Switching to Tier ${sourceIndex + 2}...`);
+        setSourceIndex(prev => prev + 1);
+      } else if (tierPassesRef.current === 0) {
+        tierPassesRef.current = 1;
+        console.warn(`[Tier Failover] ${reason} on last tier. Retrying Tier 1...`);
+        setSourceIndex(0);
+      } else {
+        console.warn(`[Tier Failover] All tiers exhausted. Falling back to Google Drive stream.`);
+        if (asset.fileId && !asset.fileId.startsWith('local-')) {
+          setUseDrivePreview(true);
+        } else {
+          setPlaybackError('The video source could not be played directly in this browser session. Click below to retry or open the stream.');
+        }
+      }
+    };
+
+    const startStallTimer = () => {
+      if (!stallTimer) {
+        stallTimer = setTimeout(() => {
+          clearStallTimer();
+          triggerTierFailover('Playback stalled >3s without progress');
+        }, 3000);
+      }
+    };
+
+    // If no loadeddata within 1.5s, switch to next tier
+    initialLoadTimer = setTimeout(() => {
+      if (isCurrentStream && video.readyState < 2) {
+        triggerTierFailover('No loadeddata within 1.5s');
+      }
+    }, 1500);
+
     const onLoadedMetadata = () => {
       const d = video.duration;
       if (d && isFinite(d) && d > 0) {
@@ -478,14 +548,72 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       }
     };
 
+    const onLoadedData = () => {
+      if (initialLoadTimer) {
+        clearTimeout(initialLoadTimer);
+        initialLoadTimer = null;
+      }
+      clearStallTimer();
+      setIsBuffering(false);
+
+      if (video.videoWidth && video.videoHeight) {
+        setAspectRatio(video.videoWidth / video.videoHeight);
+      }
+
+      // Restore currentTime & play state if restoring after tier failover
+      if (savedTimeRef.current > 0 && Math.abs(video.currentTime - savedTimeRef.current) > 1) {
+        video.currentTime = savedTimeRef.current;
+        if (audioRef.current && isExternalAudioActive) {
+          audioRef.current.currentTime = savedTimeRef.current;
+        }
+        if (wasmBridgeRef.current && isWasmAudioActive) {
+          wasmBridgeRef.current.seek(savedTimeRef.current);
+        }
+      }
+      if (savedPlayStateRef.current && video.paused) {
+        video.play().catch(() => {});
+      }
+    };
+
     const onCanPlay = () => {
+      clearStallTimer();
       setIsBuffering(false);
       if (video.videoWidth && video.videoHeight) {
         setAspectRatio(video.videoWidth / video.videoHeight);
       }
     };
 
+    const onWaiting = () => {
+      setIsBuffering(true);
+      startStallTimer();
+      if (audioRef.current && isExternalAudioActive && isPlaying && !audioRef.current.paused) {
+        audioRef.current.pause();
+      }
+    };
+
+    const onStalled = () => {
+      startStallTimer();
+    };
+
+    const onPlaying = () => {
+      clearStallTimer();
+      setIsBuffering(false);
+      setIsPlaying(true);
+      if (audioRef.current && isExternalAudioActive && audioRef.current.paused) {
+        audioRef.current.play().catch(() => {});
+      }
+    };
+
+    const onProgress = () => {
+      clearStallTimer();
+    };
+
     const onError = () => {
+      clearStallTimer();
+      if (initialLoadTimer) {
+        clearTimeout(initialLoadTimer);
+        initialLoadTimer = null;
+      }
       setIsBuffering(false);
       console.warn('Video element encountered error loading stream:', video.error);
 
@@ -523,11 +651,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
           player.on(mpegts.Events.ERROR, (type, detail, info) => {
             console.warn('MPEGTS transmuxer error:', type, detail, info);
-            if (asset.sources && sourceIndex < (asset.sources.length - 1)) {
-              setSourceIndex(prev => prev + 1);
-            } else if (asset.fileId && !asset.fileId.startsWith('local-')) {
-              setUseDrivePreview(true);
-            }
+            triggerTierFailover('MPEGTS transmuxer error');
           });
 
           return;
@@ -536,27 +660,16 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         }
       }
 
-      // If another fallback source exists in asset.sources, attempt it first
-      if (asset.sources && sourceIndex < (asset.sources.length - 1)) {
-        console.info(`Active source ${sourceIndex} failed. Trying fallback source ${sourceIndex + 1}...`);
-        setSourceIndex(prev => prev + 1);
-        return;
-      }
-
-      // If all direct HTML5 sources fail (e.g. GDrive quota), fallback to Google Drive stream
-      if (asset.fileId && !asset.fileId.startsWith('local-')) {
-        console.info('All direct sources failed. Falling back to Google Drive streaming engine for:', asset.title);
-        setUseDrivePreview(true);
-        return;
-      }
-
-      // If all direct sources failed, show notice with retry and direct stream options
-      setPlaybackError('The video source could not be played directly in this browser session. Click below to retry or open the stream.');
+      triggerTierFailover('Video playback error: ' + (video.error?.message || video.error?.code));
     };
 
     video.addEventListener('loadedmetadata', onLoadedMetadata);
     video.addEventListener('canplay', onCanPlay);
-    video.addEventListener('loadeddata', onCanPlay);
+    video.addEventListener('loadeddata', onLoadedData);
+    video.addEventListener('waiting', onWaiting);
+    video.addEventListener('stalled', onStalled);
+    video.addEventListener('playing', onPlaying);
+    video.addEventListener('timeupdate', onProgress);
     video.addEventListener('error', onError);
 
     if (isHlsStream) {
@@ -741,6 +854,8 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
     return () => {
       isCurrentStream = false;
+      if (initialLoadTimer) clearTimeout(initialLoadTimer);
+      clearStallTimer();
       if (wasmBridgeRef.current) {
         wasmBridgeRef.current.destroy();
         wasmBridgeRef.current = null;
@@ -749,7 +864,11 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       setIsWasmAudioActive(false);
       video.removeEventListener('loadedmetadata', onLoadedMetadata);
       video.removeEventListener('canplay', onCanPlay);
-      video.removeEventListener('loadeddata', onCanPlay);
+      video.removeEventListener('loadeddata', onLoadedData);
+      video.removeEventListener('waiting', onWaiting);
+      video.removeEventListener('stalled', onStalled);
+      video.removeEventListener('playing', onPlaying);
+      video.removeEventListener('timeupdate', onProgress);
       video.removeEventListener('error', onError);
       if (hlsRef.current) {
         hlsRef.current.destroy();
