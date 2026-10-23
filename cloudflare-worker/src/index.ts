@@ -41,6 +41,7 @@ export function getChunkBounds(index: number): { start: number; end: number } {
 
 // Global cached OAuth token
 let cachedToken: { token: string; expiresAt: number } | null = null;
+let inFlightTokenRefresh: Promise<string> | null = null;
 
 // In-memory total size cache for rapid metadata resolution
 const fileSizeCache = new Map<string, number>();
@@ -136,49 +137,95 @@ function pemToBinary(pem: string): ArrayBuffer {
 async function getGoogleAccessToken(clientEmail: string, privateKeyPem: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
 
+  // 1. Check in-memory token (with 5-minute pre-expiry buffer)
   if (cachedToken && cachedToken.expiresAt > now + 300) {
     return cachedToken.token;
   }
 
-  const pkcs8Der = pemToBinary(privateKeyPem);
-  const cryptoKey = await crypto.subtle.importKey(
-    'pkcs8',
-    pkcs8Der,
-    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-
-  const header = base64UrlEncode(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
-  const claim = base64UrlEncode(new TextEncoder().encode(JSON.stringify({
-    iss: clientEmail,
-    scope: 'https://www.googleapis.com/auth/drive.readonly',
-    aud: 'https://oauth2.googleapis.com/token',
-    exp: now + 3600,
-    iat: now
-  })));
-
-  const signData = new TextEncoder().encode(`${header}.${claim}`);
-  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', cryptoKey, signData);
-  const jwt = `${header}.${claim}.${base64UrlEncode(signature)}`;
-
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${jwt}`
-  });
-
-  const json: any = await res.json();
-  if (!json.access_token) {
-    throw new Error('Failed to get Google access token: ' + JSON.stringify(json));
+  // 2. Return active in-flight refresh promise if one is already running
+  if (inFlightTokenRefresh) {
+    return inFlightTokenRefresh;
   }
 
-  cachedToken = {
-    token: json.access_token,
-    expiresAt: now + (json.expires_in || 3600)
-  };
+  inFlightTokenRefresh = (async () => {
+    // 3. Check Cache API (so cold isolates in the same PoP skip expensive signing and exchange)
+    const cache = caches.default;
+    const tokenCacheKey = new Request('https://cinestream-cache.internal/oauth/google-token', { method: 'GET' });
+    try {
+      const cachedRes = await cache.match(tokenCacheKey);
+      if (cachedRes) {
+        const data = await cachedRes.json() as { token: string; expiresAt: number };
+        if (data && data.token && data.expiresAt > now + 300) {
+          cachedToken = data;
+          return data.token;
+        }
+      }
+    } catch (err) {
+      console.warn('[Token Cache match error]', err);
+    }
 
-  return cachedToken.token;
+    // 4. Sign JWT and exchange with Google OAuth endpoint
+    const pkcs8Der = pemToBinary(privateKeyPem);
+    const cryptoKey = await crypto.subtle.importKey(
+      'pkcs8',
+      pkcs8Der,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+
+    const header = base64UrlEncode(new TextEncoder().encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+    const claim = base64UrlEncode(new TextEncoder().encode(JSON.stringify({
+      iss: clientEmail,
+      scope: 'https://www.googleapis.com/auth/drive.readonly',
+      aud: 'https://oauth2.googleapis.com/token',
+      exp: now + 3600,
+      iat: now
+    })));
+
+    const signData = new TextEncoder().encode(`${header}.${claim}`);
+    const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', cryptoKey, signData);
+    const jwt = `${header}.${claim}.${base64UrlEncode(signature)}`;
+
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${jwt}`
+    });
+
+    const json: any = await res.json();
+    if (!json.access_token) {
+      throw new Error('Failed to get Google access token: ' + JSON.stringify(json));
+    }
+
+    const expiresAt = now + (json.expires_in || 3600);
+    cachedToken = {
+      token: json.access_token,
+      expiresAt
+    };
+
+    // Store in Cache API for other isolates with 5-minute pre-expiry buffer
+    try {
+      const toCache = new Response(JSON.stringify(cachedToken), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': `public, max-age=${Math.max(60, (json.expires_in || 3600) - 300)}`
+        }
+      });
+      await cache.put(tokenCacheKey, toCache);
+    } catch (err) {
+      console.warn('[Token Cache put error]', err);
+    }
+
+    return cachedToken.token;
+  })();
+
+  try {
+    return await inFlightTokenRefresh;
+  } finally {
+    inFlightTokenRefresh = null;
+  }
 }
 
 interface FetchDriveResult {
