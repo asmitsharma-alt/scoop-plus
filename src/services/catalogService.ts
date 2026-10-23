@@ -253,6 +253,12 @@ export class CatalogService {
 
       for (const showDetail of validShowDetails) {
         const targetFranchiseId = franchiseMap[showDetail.id] || showDetail.id.replace(/-/g, '_');
+
+        // Never overwrite pristine local Archive.org franchises (Doraemon Movies & Adventure Time)
+        if (targetFranchiseId === 'doraemon_movies' || targetFranchiseId === 'adventure_time') {
+          continue;
+        }
+
         let existingFranchise = updatedFranchises.find(f => f.id === targetFranchiseId || f.id === showDetail.id);
 
         if (!existingFranchise) {

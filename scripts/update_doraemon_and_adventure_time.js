@@ -59,7 +59,6 @@ const newDmMovies = dmRaw.movies.map((nm, idx) => {
     filename: nm.filename,
     sizeGb: nm.file_size_gb,
     sizeMb: Math.round(nm.file_size_gb * 1024),
-    fileId: "",
     streamUrl: nm.direct_download_url,
     directStreamUrl: nm.direct_download_url,
     isMovie: true,
@@ -112,7 +111,7 @@ for (let i = 0; i < atTxt.length; i++) {
   const url = parts[1].trim();
   
   const ep = allAtEps[i];
-  ep.fileId = "";
+  delete ep.fileId;
   ep.streamUrl = url;
   ep.directStreamUrl = url;
 }
