@@ -185,6 +185,11 @@ async function fetchChunkFromDrive(
           totalSize: totalSize || (start + data.byteLength),
           contentType: apiRes.headers.get('Content-Type') || 'video/mp4'
         };
+      } else if (apiRes.status === 429 || apiRes.status >= 500) {
+        return {
+          status: apiRes.status,
+          error: `Google Drive API error: ${apiRes.status}`
+        };
       }
     } catch (authErr: any) {
       console.error('[Service Account Failover Error]', authErr);
@@ -195,6 +200,24 @@ async function fetchChunkFromDrive(
     status: 403,
     error: 'QUOTA_EXCEEDED'
   };
+}
+
+async function fetchChunkFromDriveWithRetry(
+  fileId: string,
+  start: number,
+  end: number,
+  clientEmail?: string,
+  privateKey?: string,
+  attempt: number = 0
+): Promise<FetchDriveResult> {
+  const result = await fetchChunkFromDrive(fileId, start, end, clientEmail, privateKey);
+  if ((result.status === 429 || result.status >= 500) && attempt < 1) {
+    const backoffMs = 500 + Math.floor(Math.random() * 300);
+    console.warn(`[Origin fetch retry] Status ${result.status} on ${fileId} (${start}-${end}). Retrying after ${backoffMs}ms...`);
+    await new Promise(resolve => setTimeout(resolve, backoffMs));
+    return fetchChunkFromDriveWithRetry(fileId, start, end, clientEmail, privateKey, attempt + 1);
+  }
+  return result;
 }
 
 async function fetchAndCacheChunk(
@@ -229,7 +252,7 @@ async function fetchAndCacheChunk(
   }
 
   const fetchPromise = (async () => {
-    const driveResult = await fetchChunkFromDrive(fileId, start, end, clientEmail, privateKey);
+    const driveResult = await fetchChunkFromDriveWithRetry(fileId, start, end, clientEmail, privateKey);
     if (!driveResult.data || driveResult.status >= 400) {
       return null;
     }
@@ -279,13 +302,13 @@ async function triggerReadAhead(
   const cache = caches.default;
   const targetIndices = [currentChunkIndex + 1, currentChunkIndex + 2];
 
-  for (const idx of targetIndices) {
+  const fetchTasks = targetIndices.map(async (idx) => {
     const start = idx * CHUNK_SIZE;
     const end = start + CHUNK_SIZE - 1;
 
     // Skip if beyond known file end
     if (totalSize && start >= totalSize) {
-      continue;
+      return;
     }
 
     const cacheKeyUrl = `https://cinestream-cache.internal/chunk/${fileId}/${start}-${end}`;
@@ -293,20 +316,22 @@ async function triggerReadAhead(
 
     // Skip if already in-flight
     if (inFlightFetches.has(cacheKeyUrl)) {
-      continue;
+      return;
     }
 
     // Skip if already cached
     try {
       const cached = await cache.match(cacheKey);
       if (cached) {
-        continue;
+        return;
       }
     } catch {}
 
     // Fetch and cache in background
     await fetchAndCacheChunk(fileId, start, end, clientEmail, privateKey, cache);
-  }
+  });
+
+  await Promise.all(fetchTasks);
 }
 
 export default {
@@ -410,8 +435,11 @@ export default {
       console.warn('[Cache match error]', e);
     }
 
-    // Step B: Cache MISS -> Fetch chunk from Google Drive (deduplicated & cached)
+    // Step B: Cache MISS -> Parallel origin fetch: fetch chunk N and read-ahead chunks concurrently (max 3 concurrent)
     if (!chunkData) {
+      const readAheadPromise = triggerReadAhead(fileId, chunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY);
+      ctx.waitUntil(readAheadPromise);
+
       const fetchRes = await fetchAndCacheChunk(
         fileId,
         chunkStart,
@@ -439,10 +467,10 @@ export default {
         totalSize = fetchRes.totalSize;
         fileSizeCache.set(fileId, totalSize);
       }
+    } else {
+      // Step B.2: On cache HIT, also trigger read-ahead for upcoming chunks
+      ctx.waitUntil(triggerReadAhead(fileId, chunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY));
     }
-
-    // Step B.2: Trigger asynchronous read-ahead for chunk N+1 and N+2
-    ctx.waitUntil(triggerReadAhead(fileId, chunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY));
 
     // If totalSize wasn't known, estimate from chunk
     if (!totalSize) {
