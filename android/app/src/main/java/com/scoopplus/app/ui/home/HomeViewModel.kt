@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.scoopplus.app.data.model.Episode
 import com.scoopplus.app.data.model.Franchise
+import com.scoopplus.app.data.repository.AuthRepository
 import com.scoopplus.app.data.repository.CatalogRepository
 import com.scoopplus.app.data.repository.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,13 +36,17 @@ data class HomeUiState(
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val catalogRepository: CatalogRepository,
-    private val userPrefsRepository: UserPreferencesRepository
+    private val userPrefsRepository: UserPreferencesRepository,
+    private val authRepository: AuthRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            authRepository.ensureAuthenticated()
+        }
         observeCatalogFlow()
         loadInitialCatalog()
         observeContinueWatching()

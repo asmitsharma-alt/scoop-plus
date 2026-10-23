@@ -23,6 +23,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import com.scoopplus.app.data.model.Episode
+import com.scoopplus.app.data.remote.ScoopcastApi
+import com.scoopplus.app.data.remote.UpdateProgressRequest
+import com.scoopplus.app.data.repository.AuthRepository
 import com.scoopplus.app.data.repository.CatalogRepository
 import com.scoopplus.app.data.repository.UserPreferencesRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -79,6 +82,8 @@ class PlayerViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val catalogRepository: CatalogRepository,
     private val userPrefsRepository: UserPreferencesRepository,
+    private val authRepository: AuthRepository,
+    private val scoopcastApi: ScoopcastApi,
     okHttpClient: OkHttpClient,
     mediaCache: SimpleCache
 ) : ViewModel() {
@@ -224,6 +229,30 @@ class PlayerViewModel @Inject constructor(
         startProgressTracking()
     }
 
+    private fun resolveStreamUrl(url: String): String {
+        if (url.startsWith("https://cartoon-server-50046883835.development.catalystappsail.in/api/stream")) {
+            return url.replace(
+                "https://cartoon-server-50046883835.development.catalystappsail.in/api/stream",
+                "https://project-rainfall-60091937849.development.catalystserverless.in/server/scoopcast_api/api/stream"
+            )
+        }
+        if (url.startsWith("https://cartoon-server-50046883835.development.catalystappsail.in")) {
+            return url.replace(
+                "https://cartoon-server-50046883835.development.catalystappsail.in",
+                "https://project-rainfall-60091937849.development.catalystserverless.in/server/scoopcast_api"
+            )
+        }
+        if (url.contains("drive.usercontent.google.com") || url.contains("drive.google.com") || url.contains("docs.google.com")) {
+            val idRegex = Regex("""(?:id=|\/d\/|file\/d\/)([a-zA-Z0-9_-]{25,})""")
+            val match = idRegex.find(url)
+            if (match != null) {
+                val fileId = match.groupValues[1]
+                return "https://cinestream-proxy.asmit-sharma.workers.dev/stream?id=$fileId"
+            }
+        }
+        return url
+    }
+
     fun loadEpisode(episodeId: String) {
         viewModelScope.launch {
             val ep = catalogRepository.getEpisodeById(episodeId) ?: return@launch
@@ -243,8 +272,9 @@ class PlayerViewModel @Inject constructor(
 
             // Start measuring TTFF
             loadStartTimeMs = SystemClock.elapsedRealtime()
-            Log.i("ScoopPlayer", "▶ loadEpisode: ${ep.id} - ${ep.title} -> ${ep.streamUrl}")
-            val mediaItem = MediaItem.fromUri(ep.streamUrl)
+            val streamUrl = resolveStreamUrl(ep.streamUrl)
+            Log.i("ScoopPlayer", "▶ loadEpisode: ${ep.id} - ${ep.title} -> $streamUrl")
+            val mediaItem = MediaItem.fromUri(streamUrl)
             player.setMediaItem(mediaItem)
 
             // Auto-resume from saved position
@@ -395,13 +425,26 @@ class PlayerViewModel @Inject constructor(
                         )
                     }
 
-                    // Save position to DataStore every 5s
+                    // Save position to DataStore and sync to Catalyst backend every 5s
                     saveCounter++
                     if (saveCounter >= 10) {
                         saveCounter = 0
-                        val epId = _uiState.value.episode?.id
-                        if (epId != null && dur > 0) {
-                            userPrefsRepository.savePlaybackPosition(epId, currentPos, dur)
+                        val ep = _uiState.value.episode
+                        if (ep != null && dur > 0) {
+                            userPrefsRepository.savePlaybackPosition(ep.id, currentPos, dur)
+                            viewModelScope.launch {
+                                try {
+                                    val targetMediaId = if (ep.id == "doraemon_movie_7" || ep.streamUrl.contains("Birth_of_Japan")) {
+                                        "doraemon-movie-7gb"
+                                    } else {
+                                        ep.id
+                                    }
+                                    scoopcastApi.updateProgress(targetMediaId, UpdateProgressRequest(currentPos, dur))
+                                    Log.d("ScoopPlayer", "⚡ Synced watch progress to Catalyst: $targetMediaId -> ${currentPos}ms")
+                                } catch (e: Exception) {
+                                    Log.w("ScoopPlayer", "Failed to sync progress to Catalyst: ${e.message}")
+                                }
+                            }
                         }
                     }
                 }
@@ -423,12 +466,23 @@ class PlayerViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         // Save current progress on exit
-        val epId = _uiState.value.episode?.id
+        val ep = _uiState.value.episode
         val currentPos = player.currentPosition
         val dur = player.duration
-        if (epId != null && dur > 0) {
+        if (ep != null && dur > 0) {
             viewModelScope.launch {
-                userPrefsRepository.savePlaybackPosition(epId, currentPos, dur)
+                userPrefsRepository.savePlaybackPosition(ep.id, currentPos, dur)
+                try {
+                    val targetMediaId = if (ep.id == "doraemon_movie_7" || ep.streamUrl.contains("Birth_of_Japan")) {
+                        "doraemon-movie-7gb"
+                    } else {
+                        ep.id
+                    }
+                    scoopcastApi.updateProgress(targetMediaId, UpdateProgressRequest(currentPos, dur))
+                    Log.d("ScoopPlayer", "⚡ Saved final progress to Catalyst: $targetMediaId -> ${currentPos}ms")
+                } catch (e: Exception) {
+                    Log.w("ScoopPlayer", "Failed to sync final progress: ${e.message}")
+                }
             }
         }
         player.release()

@@ -309,9 +309,9 @@ class RoomCatalogRepository @Inject constructor(
                         for (dto in epList) {
                             val epId = dto.id ?: "${summaryShow.id}_${seasonNum}_${dto.episodeNumber}"
                             val streamUrl = if (!dto.key.isNullOrBlank()) {
-                                "https://cartoon-server-50046883835.development.catalystappsail.in/api/stream?key=" + URLEncoder.encode(dto.key, "UTF-8")
+                                "https://project-rainfall-60091937849.development.catalystserverless.in/server/scoopcast_api/api/stream?key=" + URLEncoder.encode(dto.key, "UTF-8")
                             } else if (!dto.streamUrl.isNullOrBlank()) {
-                                dto.streamUrl
+                                normalizeStreamUrl(dto.streamUrl)
                             } else {
                                 ""
                             }
@@ -365,8 +365,17 @@ class RoomCatalogRepository @Inject constructor(
     }
 
     private fun normalizeStreamUrl(url: String): String {
+        if (url.startsWith("https://cartoon-server-50046883835.development.catalystappsail.in/api/stream")) {
+            return url.replace(
+                "https://cartoon-server-50046883835.development.catalystappsail.in/api/stream",
+                "https://project-rainfall-60091937849.development.catalystserverless.in/server/scoopcast_api/api/stream"
+            )
+        }
         if (url.startsWith("https://cartoon-server-50046883835.development.catalystappsail.in")) {
-            return url
+            return url.replace(
+                "https://cartoon-server-50046883835.development.catalystappsail.in",
+                "https://project-rainfall-60091937849.development.catalystserverless.in/server/scoopcast_api"
+            )
         }
         if (url.contains("drive.usercontent.google.com") || url.contains("drive.google.com") || url.contains("docs.google.com")) {
             val idRegex = Regex("""(?:id=|\/d\/|file\/d\/)([a-zA-Z0-9_-]{25,})""")

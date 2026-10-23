@@ -9,9 +9,12 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.room.Room
 import com.scoopplus.app.data.local.db.CatalogDao
 import com.scoopplus.app.data.local.db.CatalogDatabase
+import com.scoopplus.app.data.remote.AuthHeaderInterceptor
 import com.scoopplus.app.data.remote.CatalogApi
+import com.scoopplus.app.data.remote.ScoopcastApi
 import com.scoopplus.app.data.repository.CatalogRepository
 import com.scoopplus.app.data.repository.RoomCatalogRepository
+import com.scoopplus.app.data.security.SecureTokenStorage
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -43,14 +46,32 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(
+    fun provideSecureTokenStorage(
         @ApplicationContext context: Context
+    ): SecureTokenStorage {
+        return SecureTokenStorage(context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideAuthHeaderInterceptor(
+        tokenStorage: SecureTokenStorage
+    ): AuthHeaderInterceptor {
+        return AuthHeaderInterceptor(tokenStorage)
+    }
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(
+        @ApplicationContext context: Context,
+        authHeaderInterceptor: AuthHeaderInterceptor
     ): OkHttpClient {
         val cacheDir = File(context.cacheDir, "media_http_cache")
         val cache = Cache(cacheDir, 250L * 1024 * 1024) // 250 MB disk cache for HTTP
 
         return OkHttpClient.Builder()
             .cache(cache)
+            .addInterceptor(authHeaderInterceptor)
             .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
@@ -93,18 +114,29 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideCatalogApi(okHttpClient: OkHttpClient): CatalogApi {
+    fun provideRetrofit(okHttpClient: OkHttpClient): Retrofit {
         val json = Json {
             ignoreUnknownKeys = true
             isLenient = true
         }
         val contentType = "application/json".toMediaType()
         return Retrofit.Builder()
-            .baseUrl("https://cartoon-server-50046883835.development.catalystappsail.in/")
+            .baseUrl("https://project-rainfall-60091937849.development.catalystserverless.in/server/scoopcast_api/")
             .client(okHttpClient)
             .addConverterFactory(json.asConverterFactory(contentType))
             .build()
-            .create(CatalogApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideCatalogApi(retrofit: Retrofit): CatalogApi {
+        return retrofit.create(CatalogApi::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideScoopcastApi(retrofit: Retrofit): ScoopcastApi {
+        return retrofit.create(ScoopcastApi::class.java)
     }
 
     @Provides
