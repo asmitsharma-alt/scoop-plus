@@ -120,10 +120,15 @@ export class CatalogService {
       const bundledFranchises = bundled.franchises?.length || 0;
       const cachedFranchises = cached?.franchises?.length || 0;
 
+      const cachedDoraemon = cached?.franchises?.find(f => f.id === 'doraemon_movies');
+      const cachedHasFallbackPoster = cachedDoraemon?.seasons?.[0]?.episodes?.[0]?.posterPath === '/9ZN1P32SHviL3SV51qLivxycvcx.jpg';
+
       const isBundledNewer = !cached || 
         bundledEpisodes > cachedEpisodes || 
         bundledFranchises > cachedFranchises || 
-        (bundled.version && cached.version && bundled.version > cached.version);
+        (bundled.version && cached.version && bundled.version !== cached.version) ||
+        (bundled.generatedAt && cached.generatedAt && new Date(bundled.generatedAt).getTime() > new Date(cached.generatedAt).getTime()) ||
+        Boolean(cachedHasFallbackPoster);
 
       if (isBundledNewer) {
         console.log(`[AutoCatalog] Bundled catalog (v${bundled.version}, ${bundledEpisodes} episodes, ${bundledFranchises} franchises) is newer than cache. Upgrading IndexedDB...`);
@@ -812,7 +817,7 @@ export class CatalogService {
     const haddiMeraBuddy = this.getFranchiseById('haddi_mera_buddy');
 
     return {
-      doraemonMovies: doraemonMovies?.seasons[0]?.episodes || [],
+      doraemonMovies: doraemonMovies?.seasons.flatMap(s => s.episodes) || [],
       shinchanMovies: shinchanMovies?.seasons[0]?.episodes || [],
       pokemonSeason1: pokemon?.seasons.find(s => s.seasonNumber === 1)?.episodes || [],
       pokemonSeason2: pokemon?.seasons.find(s => s.seasonNumber === 2)?.episodes || [],
