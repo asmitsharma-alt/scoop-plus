@@ -666,6 +666,7 @@ export class CatalogService {
     // 3. Fallback: Archive.org Fast CDN Stream
     if (
       episode.directStreamUrl && 
+      episode.directStreamUrl !== primaryStreamUrl &&
       episode.directStreamUrl.startsWith('http') && 
       !episode.directStreamUrl.includes('cinestream-proxy') && 
       !episode.directStreamUrl.includes('drive.google.com')
