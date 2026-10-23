@@ -9,6 +9,7 @@ import {
 import { PlayableAsset, CatalogEpisode } from '../../types/media';
 import { warmNextEpisode } from '../../services/edgeWarmingService';
 import { getCachedCodecInfo } from '../../services/codecCacheService';
+import { recordTelemetrySession } from '../../services/telemetryService';
 import { PlaybackControls } from './PlaybackControls';
 import { openInExternalPlayer } from '../../services/externalPlayerService';
 import { StorageService } from '../../services/storage';
@@ -85,6 +86,15 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const [showUnlockButton, setShowUnlockButton] = useState(false);
   const [scaleType, setScaleType] = useState<string>('FIT');
   const [hasFirstFrame, setHasFirstFrame] = useState<boolean>(false);
+  const [showDebugOverlay, setShowDebugOverlay] = useState<boolean>(false);
+  const [currentCacheStatus, setCurrentCacheStatus] = useState<'HIT' | 'PREFETCH' | 'MISS' | 'UNKNOWN'>('UNKNOWN');
+  const [liveTtff, setLiveTtff] = useState<number | null>(null);
+  const [liveStallCount, setLiveStallCount] = useState<number>(0);
+  const [liveStallDuration, setLiveStallDuration] = useState<number>(0);
+
+  const playStartTimeRef = useRef<number>(performance.now());
+  const stallStartTimeRef = useRef<number>(0);
+  const hasRecordedSessionTelemetryRef = useRef<boolean>(false);
 
   // Subtitles
   const [currentSubtitle, setCurrentSubtitle] = useState<string | null>(null);
@@ -283,6 +293,22 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     ? (asset.sources[sourceIndex] || asset.sources[0]) 
     : null;
 
+  // Query Edge Worker X-Cache-Status for telemetry and diagnostics
+  useEffect(() => {
+    if (activeSource?.url && activeSource.url.includes('cinestream-proxy')) {
+      fetch(activeSource.url, { method: 'HEAD' })
+        .then(res => {
+          const header = res.headers.get('x-cache-status') || res.headers.get('X-Cache-Status');
+          if (header) {
+            setCurrentCacheStatus(header.toUpperCase() as any);
+          }
+        })
+        .catch(() => {});
+    } else {
+      setCurrentCacheStatus('UNKNOWN');
+    }
+  }, [activeSource?.url]);
+
   // 0. Desktop LibVLC Player Lifecycle (Windows .NET 8 / LibVLC Engine)
   useEffect(() => {
     if (!isDesktop || !activeSource || !asset.hasFullStream) return;
@@ -431,6 +457,13 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     setPlaybackError(null);
     setIsBuffering(true);
 
+    playStartTimeRef.current = performance.now();
+    stallStartTimeRef.current = 0;
+    hasRecordedSessionTelemetryRef.current = false;
+    setLiveTtff(null);
+    setLiveStallCount(0);
+    setLiveStallDuration(0);
+
     let isCurrentStream = true;
 
     // Clean up previous instances
@@ -559,6 +592,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       setIsBuffering(false);
       setHasFirstFrame(true);
 
+      const ttff = Math.round(performance.now() - playStartTimeRef.current);
+      setLiveTtff(ttff);
+
       if (video.videoWidth && video.videoHeight) {
         setAspectRatio(video.videoWidth / video.videoHeight);
       }
@@ -589,6 +625,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     const onWaiting = () => {
       setIsBuffering(true);
       startStallTimer();
+      if (stallStartTimeRef.current === 0) {
+        stallStartTimeRef.current = performance.now();
+      }
       if (audioRef.current && isExternalAudioActive && isPlaying && !audioRef.current.paused) {
         audioRef.current.pause();
       }
@@ -596,12 +635,23 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
     const onStalled = () => {
       startStallTimer();
+      if (stallStartTimeRef.current === 0) {
+        stallStartTimeRef.current = performance.now();
+      }
     };
 
     const onPlaying = () => {
       clearStallTimer();
       setIsBuffering(false);
       setIsPlaying(true);
+      if (stallStartTimeRef.current > 0) {
+        const stallDur = Math.round(performance.now() - stallStartTimeRef.current);
+        stallStartTimeRef.current = 0;
+        if (stallDur > 150) {
+          setLiveStallCount(c => c + 1);
+          setLiveStallDuration(d => d + stallDur);
+        }
+      }
       if (audioRef.current && isExternalAudioActive && audioRef.current.paused) {
         audioRef.current.play().catch(() => {});
       }
@@ -609,6 +659,14 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
 
     const onProgress = () => {
       clearStallTimer();
+      if (stallStartTimeRef.current > 0) {
+        const stallDur = Math.round(performance.now() - stallStartTimeRef.current);
+        stallStartTimeRef.current = 0;
+        if (stallDur > 150) {
+          setLiveStallCount(c => c + 1);
+          setLiveStallDuration(d => d + stallDur);
+        }
+      }
     };
 
     const onError = () => {
@@ -859,6 +917,23 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       isCurrentStream = false;
       if (initialLoadTimer) clearTimeout(initialLoadTimer);
       clearStallTimer();
+
+      if (!hasRecordedSessionTelemetryRef.current && videoRef.current) {
+        hasRecordedSessionTelemetryRef.current = true;
+        const measuredTtff = Math.round(performance.now() - playStartTimeRef.current);
+        recordTelemetrySession({
+          fileId: asset.fileId || asset.id,
+          title: asset.title,
+          tier: sourceIndex + 1,
+          sourceUrl: streamUrl,
+          ttffMs: measuredTtff,
+          stallCount: liveStallCount,
+          totalStallDurationMs: liveStallDuration,
+          cacheStatus: currentCacheStatus,
+          timestamp: new Date().toISOString()
+        });
+      }
+
       if (wasmBridgeRef.current) {
         wasmBridgeRef.current.destroy();
         wasmBridgeRef.current = null;
@@ -1375,6 +1450,13 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+      // Shift+D toggles hidden Telemetry Diagnostics Overlay
+      if (e.shiftKey && (e.key === 'D' || e.key === 'd')) {
+        e.preventDefault();
+        setShowDebugOverlay(prev => !prev);
+        return;
+      }
 
       switch (e.key.toLowerCase()) {
         case ' ':
@@ -2127,6 +2209,70 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           }}
         />
       </div>
+
+      {/* Shift+D Debug Telemetry Diagnostics HUD Overlay */}
+      {showDebugOverlay && (
+        <div className="absolute top-4 left-4 z-50 p-4 rounded-2xl bg-black/90 border-2 border-[#CCFF00] shadow-[4px_4px_0px_#000] text-xs font-mono text-slate-200 max-w-sm sm:max-w-md backdrop-blur-md">
+          <div className="flex items-center justify-between pb-2 border-b border-white/20 mb-3">
+            <span className="font-bold text-[#CCFF00] uppercase tracking-wider flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#CCFF00] animate-pulse" />
+              CineStream Edge Diagnostics
+            </span>
+            <button
+              onClick={() => setShowDebugOverlay(false)}
+              className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-bold cursor-pointer"
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="space-y-1.5 text-[11px]">
+            <div className="flex justify-between">
+              <span className="text-slate-400">Stream Tier:</span>
+              <span className="font-bold text-white">Tier {sourceIndex + 1} ({activeSource?.quality || 'Worker Proxy'})</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Time-To-First-Frame:</span>
+              <span className={`font-bold ${liveTtff !== null && liveTtff < 500 ? 'text-[#CCFF00]' : 'text-amber-400'}`}>
+                {liveTtff !== null ? `${liveTtff} ms` : 'Measuring...'}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Edge Cache Status:</span>
+              <span className={`font-bold px-1.5 py-0.2 rounded text-[10px] ${
+                currentCacheStatus === 'HIT' ? 'bg-green-500/20 text-green-400 border border-green-500/30' :
+                currentCacheStatus === 'PREFETCH' ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30' :
+                'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+              }`}>
+                {currentCacheStatus}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Buffer Stalls:</span>
+              <span className="font-bold text-white">
+                {liveStallCount} {liveStallCount === 1 ? 'stall' : 'stalls'} ({liveStallDuration} ms)
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Audio Engine:</span>
+              <span className="font-bold text-white truncate max-w-[180px]">
+                {isWasmAudioActive ? 'WASM Audio (AC-3/E-AC-3)' : isExternalAudioActive ? 'External Sync Audio' : 'Native WebAudio (AAC)'}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Resolution:</span>
+              <span className="font-bold text-white">
+                {videoRef.current?.videoWidth ? `${videoRef.current.videoWidth}x${videoRef.current.videoHeight}` : 'Loading...'}
+              </span>
+            </div>
+          </div>
+
+          <div className="mt-3 pt-2 border-t border-white/10 text-[10px] text-slate-400 flex justify-between items-center">
+            <span>Toggle with <kbd className="px-1 py-0.5 rounded bg-white/20 text-white font-bold">Shift+D</kbd></span>
+            <span className="text-[#CCFF00]">SCOOP+ Edge v2.0</span>
+          </div>
+        </div>
+      )}
 
     </div>
   );
