@@ -12,6 +12,7 @@ import { openInExternalPlayer } from '../../services/externalPlayerService';
 import { StorageService } from '../../services/storage';
 import { getTitleLogo, getTmdbImageUrl } from '../../services/tmdb';
 import { isDesktopApp, desktopPlayer, subscribeToDesktopEvents } from '../../services/desktopBridge';
+import type { WasmAudioBridge, WasmAudioTrack } from '../../services/wasmAudioBridge';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 
@@ -57,6 +58,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const unlockTimerRef = useRef<number | null>(null);
   // Hidden audio element for Hindi audio track (used when video has eac3/unsupported Track 0)
   const audioRef = useRef<HTMLAudioElement>(null);
+  const wasmBridgeRef = useRef<WasmAudioBridge | null>(null);
+  const [wasmTracks, setWasmTracks] = useState<WasmAudioTrack[]>([]);
+  const [isWasmAudioActive, setIsWasmAudioActive] = useState<boolean>(false);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -136,11 +140,18 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const isDesktop = useMemo(() => isDesktopApp(), []);
   const [desktopTracks, setDesktopTracks] = useState<{ index: number; label: string; language: string }[]>([]);
 
-  // Multiple Audio Tracks (Direct Edge CDN Hindi Audio Track or Native LibVLC Multi-Audio)
+  // Multiple Audio Tracks (Direct Edge CDN Hindi Audio Track, Native LibVLC Multi-Audio, or Browser WASM Dolby Engine)
   const [selectedAudioTrack, setSelectedAudioTrack] = useState<number>(asset.hindiAudioUrl ? 1 : 0);
   const availableAudioTracks = useMemo(() => {
     if (isDesktop && desktopTracks.length > 0) {
       return desktopTracks;
+    }
+    if (wasmTracks.length > 0) {
+      return wasmTracks.map(t => ({
+        index: t.index,
+        label: t.label,
+        language: t.language
+      }));
     }
     if (asset.hindiAudioUrl) {
       return [
@@ -149,12 +160,16 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       ];
     }
     return [];
-  }, [isDesktop, desktopTracks, asset.hindiAudioUrl]);
+  }, [isDesktop, desktopTracks, wasmTracks, asset.hindiAudioUrl]);
 
-  // Synchronize audio track selection when asset changes
+  // Synchronize audio track selection when asset or wasm tracks change
   useEffect(() => {
-    setSelectedAudioTrack(asset.hindiAudioUrl ? 1 : 0);
-  }, [asset.id, asset.hindiAudioUrl]);
+    if (wasmTracks.length > 0) {
+      setSelectedAudioTrack(0);
+    } else {
+      setSelectedAudioTrack(asset.hindiAudioUrl ? 1 : 0);
+    }
+  }, [asset.id, asset.hindiAudioUrl, wasmTracks]);
 
   // Current active audio stream URL (Hindi external track or null)
   const activeAudioUrl = asset.hindiAudioUrl || null;
@@ -170,6 +185,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       desktopPlayer.setAudioTrack(newTrackIndex);
       return;
     }
+
+    if (wasmBridgeRef.current && isWasmAudioActive) {
+      wasmBridgeRef.current.setTrack(newTrackIndex);
+      return;
+    }
+
     const audio = audioRef.current;
     const video = videoRef.current;
     if (!video) return;
@@ -396,6 +417,8 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     setPlaybackError(null);
     setIsBuffering(true);
 
+    let isCurrentStream = true;
+
     // Clean up previous instances
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -405,6 +428,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       mpegtsRef.current.destroy();
       mpegtsRef.current = null;
     }
+    if (wasmBridgeRef.current) {
+      wasmBridgeRef.current.destroy();
+      wasmBridgeRef.current = null;
+    }
+    setWasmTracks([]);
+    setIsWasmAudioActive(false);
 
     const streamUrl = activeSource.url;
     const isHlsStream = activeSource.type === 'hls' || streamUrl.endsWith('.m3u8');
@@ -436,6 +465,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         video.currentTime = savedProgress.currentTime;
         if (audioRef.current && isExternalAudioActive) {
           audioRef.current.currentTime = savedProgress.currentTime;
+        }
+        if (wasmBridgeRef.current && isWasmAudioActive) {
+          wasmBridgeRef.current.seek(savedProgress.currentTime);
         }
       }
     };
@@ -636,6 +668,30 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       video.muted = isExternalAudioActive || isMuted;
       video.volume = volume;
 
+      // Probe and activate WASM Audio Bridge for Dolby AC-3 / E-AC-3 or multi-audio MP4 streams
+      (async () => {
+        try {
+          const { WasmAudioBridge } = await import('../../services/wasmAudioBridge');
+          if (!isCurrentStream || !videoRef.current) return;
+          const bridge = await WasmAudioBridge.probeAndCreate(videoRef.current, streamUrl);
+          if (!isCurrentStream || !bridge) return;
+
+          wasmBridgeRef.current = bridge;
+          setWasmTracks(bridge.trackInfos);
+          setIsWasmAudioActive(true);
+          setSelectedAudioTrack(0);
+
+          if (videoRef.current) {
+            videoRef.current.muted = true;
+          }
+
+          await bridge.start(0, volume, isMuted);
+          console.info('[CustomVideoPlayer] Activated WASM Audio Bridge with tracks:', bridge.trackInfos);
+        } catch (err) {
+          console.warn('[CustomVideoPlayer] WASM Audio Bridge probe error:', err);
+        }
+      })();
+
       if (isExternalAudioActive) {
         // When external audio is required, avoid detached muted autoplay.
         // Show center play button so user click cleanly initiates synchronized audio & video.
@@ -651,6 +707,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         video.play().then(() => {
           setIsPlaying(true);
           setIsBuffering(false);
+          if (wasmBridgeRef.current) {
+            wasmBridgeRef.current.resume();
+          }
         }).catch((err) => {
           console.log('Autoplay was deferred by browser (user gesture required):', err?.message);
           setIsPlaying(false);
@@ -660,6 +719,13 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     }
 
     return () => {
+      isCurrentStream = false;
+      if (wasmBridgeRef.current) {
+        wasmBridgeRef.current.destroy();
+        wasmBridgeRef.current = null;
+      }
+      setWasmTracks([]);
+      setIsWasmAudioActive(false);
       video.removeEventListener('loadedmetadata', onLoadedMetadata);
       video.removeEventListener('canplay', onCanPlay);
       video.removeEventListener('loadeddata', onCanPlay);
@@ -720,9 +786,17 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     const video = videoRef.current;
     if (!video) return;
 
-    video.muted = isExternalAudioActive || isMuted;
+    video.muted = isExternalAudioActive || isWasmAudioActive || isMuted;
     video.volume = volume;
-  }, [volume, isMuted, isExternalAudioActive]);
+  }, [volume, isMuted, isExternalAudioActive, isWasmAudioActive]);
+
+  // 2d. Explicitly synchronize WASM audio bridge volume and muted state
+  useEffect(() => {
+    if (wasmBridgeRef.current && isWasmAudioActive) {
+      wasmBridgeRef.current.setVolume(volume);
+      wasmBridgeRef.current.setMuted(isMuted);
+    }
+  }, [volume, isMuted, isWasmAudioActive]);
 
   const isMenuOpenRef = useRef(isMenuOpen);
   isMenuOpenRef.current = isMenuOpen;
@@ -773,6 +847,24 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video) return;
+
+    if (wasmBridgeRef.current && isWasmAudioActive) {
+      wasmBridgeRef.current.resume();
+      video.muted = true;
+      if (video.paused) {
+        video.play().then(() => {
+          setIsPlaying(true);
+        }).catch((err) => {
+          console.warn('Video play deferred/interrupted:', err);
+          setIsPlaying(false);
+        });
+      } else {
+        video.pause();
+        setIsPlaying(false);
+      }
+      resetControlsTimeout();
+      return;
+    }
 
     if (video.paused) {
       if (isExternalAudioActive && audio) {
@@ -836,6 +928,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     if (audio && isExternalAudioActive && audio.readyState >= 1) {
       audio.currentTime = newTime;
     }
+    if (wasmBridgeRef.current && isWasmAudioActive) {
+      wasmBridgeRef.current.seek(newTime);
+    }
     setCurrentTime(newTime);
     resetControlsTimeout();
   };
@@ -857,6 +952,9 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     video.currentTime = target;
     if (audio && isExternalAudioActive && audio.readyState >= 1) {
       audio.currentTime = target;
+    }
+    if (wasmBridgeRef.current && isWasmAudioActive) {
+      wasmBridgeRef.current.seek(target);
     }
     setCurrentTime(target);
     resetControlsTimeout();
@@ -947,6 +1045,10 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         audio.play().catch(() => {});
       }
     }
+    if (wasmBridgeRef.current && isWasmAudioActive) {
+      wasmBridgeRef.current.setVolume(vol);
+      wasmBridgeRef.current.setMuted(vol === 0);
+    }
     setVolume(vol);
     setIsMuted(vol === 0);
   };
@@ -960,6 +1062,20 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     }
     const video = videoRef.current;
     const audio = audioRef.current;
+    if (wasmBridgeRef.current && isWasmAudioActive) {
+      const nextMuted = !isMuted;
+      setIsMuted(nextMuted);
+      wasmBridgeRef.current.setMuted(nextMuted);
+      if (nextMuted) {
+        if (video) video.muted = true;
+      } else {
+        if (volume === 0) {
+          setVolume(0.5);
+          wasmBridgeRef.current.setVolume(0.5);
+        }
+      }
+      return;
+    }
     if (isMuted) {
       if (video && !isExternalAudioActive) {
         video.muted = false;
@@ -1320,7 +1436,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         ref={videoRef}
         playsInline
         preload="auto"
-        muted={isExternalAudioActive || isMuted}
+        muted={isExternalAudioActive || isWasmAudioActive || isMuted}
         className={`w-full h-full ${
           scaleType === 'FILL' ? 'object-cover' : scaleType === '16:9' ? 'object-fill' : 'object-contain'
         } cursor-pointer transition-all duration-150 ${

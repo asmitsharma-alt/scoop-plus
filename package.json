@@ -10,9 +10,11 @@
     "test": "node scripts/verify-ott.cjs"
   },
   "dependencies": {
+    "@mediabunny/ac3": "^1.62.1",
     "clsx": "^2.1.1",
     "hls.js": "^1.5.20",
     "lucide-react": "^1.16.0",
+    "mediabunny": "^1.62.1",
     "mpegts.js": "^1.8.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
