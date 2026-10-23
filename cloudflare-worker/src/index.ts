@@ -16,6 +16,7 @@ export interface Env {
   GOOGLE_SERVICE_ACCOUNT_EMAIL?: string;
   GOOGLE_PRIVATE_KEY?: string;
   POPULAR_FILE_IDS?: string;
+  R2_BUCKET?: R2Bucket;
 }
 
 // Chunk sizing constants:
@@ -47,6 +48,47 @@ let inFlightTokenRefresh: Promise<string> | null = null;
 // In-memory total size cache for rapid metadata resolution
 const fileSizeCache = new Map<string, number>();
 const tailPrewarmDispatched = new Set<string>();
+const inFlightR2Copies = new Set<string>();
+
+async function copyFileToR2InBackground(
+  fileId: string,
+  r2: R2Bucket,
+  clientEmail?: string,
+  privateKey?: string
+): Promise<void> {
+  if (inFlightR2Copies.has(fileId)) return;
+  inFlightR2Copies.add(fileId);
+
+  try {
+    const existing = await r2.head(fileId);
+    if (existing) {
+      return;
+    }
+
+    if (!clientEmail || !privateKey) return;
+    const accessToken = await getGoogleAccessToken(clientEmail, privateKey);
+    const driveRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${accessToken}` }
+      }
+    );
+
+    if (driveRes.ok && driveRes.body) {
+      await r2.put(fileId, driveRes.body, {
+        httpMetadata: {
+          contentType: driveRes.headers.get('Content-Type') || 'video/mp4'
+        }
+      });
+      console.log(`[R2 Background Copy] Successfully copied ${fileId} to R2 bucket`);
+    }
+  } catch (err: any) {
+    console.warn(`[R2 Background Copy failed for ${fileId}]`, err?.message);
+  } finally {
+    inFlightR2Copies.delete(fileId);
+  }
+}
 
 async function getFileSize(fileId: string, cache: Cache): Promise<number | undefined> {
   const mem = fileSizeCache.get(fileId);
@@ -97,13 +139,15 @@ async function triggerTailCache(
   totalSize: number,
   clientEmail?: string,
   privateKey?: string,
-  cache?: Cache
+  cache?: Cache,
+  r2?: R2Bucket,
+  ctx?: ExecutionContext
 ): Promise<void> {
   if (totalSize <= FIRST_CHUNK_SIZE) return;
   const tailIndex = getChunkIndexForByte(totalSize - 1);
   if (tailIndex <= 0) return;
   const bounds = getChunkBounds(tailIndex);
-  await fetchAndCacheChunk(fileId, bounds.start, bounds.end, clientEmail, privateKey, cache, true);
+  await fetchAndCacheChunk(fileId, bounds.start, bounds.end, clientEmail, privateKey, cache, true, r2, ctx);
 }
 
 export type CacheStatus = 'HIT' | 'PREFETCH' | 'MISS';
@@ -244,18 +288,41 @@ interface FetchDriveResult {
   totalSize?: number;
   contentType?: string;
   error?: string;
+  fromR2?: boolean;
 }
 
-async function fetchChunkFromDrive(
+async function fetchChunkFromOrigin(
   fileId: string,
   start: number,
   end: number,
   clientEmail?: string,
-  privateKey?: string
+  privateKey?: string,
+  r2?: R2Bucket
 ): Promise<FetchDriveResult> {
+  // 1. Try R2 bucket first if configured
+  if (r2) {
+    try {
+      const r2Obj = await r2.get(fileId, {
+        range: { offset: start, length: end - start + 1 }
+      });
+      if (r2Obj) {
+        const data = await r2Obj.arrayBuffer();
+        return {
+          status: 206,
+          data,
+          totalSize: r2Obj.size,
+          contentType: r2Obj.httpMetadata?.contentType || 'video/mp4',
+          fromR2: true
+        };
+      }
+    } catch (r2Err: any) {
+      console.warn('[R2 fetch error]', r2Err?.message);
+    }
+  }
+
   const rangeHeader = `bytes=${start}-${end}`;
 
-  // 1. Try Direct Google Drive usercontent endpoint
+  // 2. Direct Google Drive usercontent endpoint
   const gdriveUrl = `https://drive.usercontent.google.com/download?id=${fileId}&export=download&confirm=t`;
   const reqHeaders = new Headers();
   reqHeaders.set('Range', rangeHeader);
@@ -283,14 +350,15 @@ async function fetchChunkFromDrive(
         status: 206,
         data,
         totalSize: totalSize || (start + data.byteLength),
-        contentType: existingType || 'video/mp4'
+        contentType: existingType || 'video/mp4',
+        fromR2: false
       };
     }
   } catch (err: any) {
     console.warn('[Direct usercontent fetch failed]', err.message);
   }
 
-  // 2. Fallback to Google Drive API v3 (Service Account)
+  // 3. Fallback to Google Drive API v3 (Service Account)
   if (clientEmail && privateKey) {
     try {
       const accessToken = await getGoogleAccessToken(clientEmail, privateKey);
@@ -318,7 +386,8 @@ async function fetchChunkFromDrive(
           status: 206,
           data,
           totalSize: totalSize || (start + data.byteLength),
-          contentType: apiRes.headers.get('Content-Type') || 'video/mp4'
+          contentType: apiRes.headers.get('Content-Type') || 'video/mp4',
+          fromR2: false
         };
       } else if (apiRes.status === 429 || apiRes.status >= 500) {
         return {
@@ -337,20 +406,21 @@ async function fetchChunkFromDrive(
   };
 }
 
-async function fetchChunkFromDriveWithRetry(
+async function fetchChunkFromOriginWithRetry(
   fileId: string,
   start: number,
   end: number,
   clientEmail?: string,
   privateKey?: string,
+  r2?: R2Bucket,
   attempt: number = 0
 ): Promise<FetchDriveResult> {
-  const result = await fetchChunkFromDrive(fileId, start, end, clientEmail, privateKey);
+  const result = await fetchChunkFromOrigin(fileId, start, end, clientEmail, privateKey, r2);
   if ((result.status === 429 || result.status >= 500) && attempt < 1) {
     const backoffMs = 500 + Math.floor(Math.random() * 300);
     console.warn(`[Origin fetch retry] Status ${result.status} on ${fileId} (${start}-${end}). Retrying after ${backoffMs}ms...`);
     await new Promise(resolve => setTimeout(resolve, backoffMs));
-    return fetchChunkFromDriveWithRetry(fileId, start, end, clientEmail, privateKey, attempt + 1);
+    return fetchChunkFromOriginWithRetry(fileId, start, end, clientEmail, privateKey, r2, attempt + 1);
   }
   return result;
 }
@@ -362,7 +432,9 @@ async function fetchAndCacheChunk(
   clientEmail?: string,
   privateKey?: string,
   cache?: Cache,
-  isPrefetch: boolean = false
+  isPrefetch: boolean = false,
+  r2?: R2Bucket,
+  ctx?: ExecutionContext
 ): Promise<ChunkResult | null> {
   const cacheKeyUrl = `https://cinestream-cache.internal/chunk/${fileId}/${start}-${end}`;
   const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });
@@ -393,13 +465,18 @@ async function fetchAndCacheChunk(
   }
 
   const fetchPromise = (async (): Promise<ChunkResult | null> => {
-    const driveResult = await fetchChunkFromDriveWithRetry(fileId, start, end, clientEmail, privateKey);
-    if (!driveResult.data || driveResult.status >= 400) {
+    const originResult = await fetchChunkFromOriginWithRetry(fileId, start, end, clientEmail, privateKey, r2);
+    if (!originResult.data || originResult.status >= 400) {
       return null;
     }
 
-    const chunkData = driveResult.data;
-    const totalSize = driveResult.totalSize;
+    const chunkData = originResult.data;
+    const totalSize = originResult.totalSize;
+
+    // Feature-flagged: if R2 is configured and chunk came from Drive origin, trigger background copy to R2
+    if (r2 && !originResult.fromR2 && ctx) {
+      ctx.waitUntil(copyFileToR2InBackground(fileId, r2, clientEmail, privateKey));
+    }
 
     // Cache the chunk for 7 days immutable
     try {
@@ -422,7 +499,7 @@ async function fetchAndCacheChunk(
     return {
       data: chunkData,
       totalSize,
-      contentType: driveResult.contentType,
+      contentType: originResult.contentType,
       cacheStatus: isPrefetch ? 'PREFETCH' : 'MISS'
     };
   })();
@@ -440,7 +517,9 @@ async function triggerReadAhead(
   currentChunkIndex: number,
   totalSize: number | undefined,
   clientEmail?: string,
-  privateKey?: string
+  privateKey?: string,
+  r2?: R2Bucket,
+  ctx?: ExecutionContext
 ): Promise<void> {
   const cache = caches.default;
   const targetIndices = [currentChunkIndex + 1, currentChunkIndex + 2];
@@ -472,7 +551,7 @@ async function triggerReadAhead(
     } catch {}
 
     // Fetch and cache in background with isPrefetch = true
-    await fetchAndCacheChunk(fileId, start, end, clientEmail, privateKey, cache, true);
+    await fetchAndCacheChunk(fileId, start, end, clientEmail, privateKey, cache, true, r2, ctx);
   });
 
   await Promise.all(fetchTasks);
@@ -481,7 +560,8 @@ async function triggerReadAhead(
 async function warmFile(
   fileId: string,
   env: Env,
-  cache: Cache = caches.default
+  cache: Cache = caches.default,
+  ctx?: ExecutionContext
 ): Promise<{ success: boolean; fileId: string; totalSize?: number }> {
   const clientEmail = env.GOOGLE_CLIENT_EMAIL || env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
   try {
@@ -492,14 +572,17 @@ async function warmFile(
       FIRST_CHUNK_SIZE - 1,
       clientEmail,
       env.GOOGLE_PRIVATE_KEY,
-      cache
+      cache,
+      true,
+      env.R2_BUCKET,
+      ctx
     );
 
     let totalSize = chunk0?.totalSize || (await getFileSize(fileId, cache));
     if (totalSize && totalSize > 0) {
       setFileSize(fileId, totalSize, cache);
       // 2. Fetch & cache tail chunk where moov frequently sits
-      await triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache);
+      await triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache, env.R2_BUCKET, ctx);
     }
 
     return { success: !!chunk0, fileId, totalSize };
@@ -558,7 +641,7 @@ export default {
         });
       }
 
-      const warmResult = await warmFile(targetId, env, cache);
+      const warmResult = await warmFile(targetId, env, cache, ctx);
       return new Response(JSON.stringify({
         status: warmResult.success ? 'warmed' : 'failed',
         fileId: targetId,
@@ -575,7 +658,7 @@ export default {
       });
     }
 
-    // 3. Extract File ID
+    // 4. Extract File ID
     let fileId = url.searchParams.get('id') || url.searchParams.get('fileId');
     if (!fileId) {
       const match = url.pathname.match(/\/(?:stream|file)\/([a-zA-Z0-9_-]+)/);
@@ -605,7 +688,7 @@ export default {
     // On first request for a file, trigger tail/moov pre-caching if totalSize is already known
     if (totalSize > 0 && !tailPrewarmDispatched.has(fileId)) {
       tailPrewarmDispatched.add(fileId);
-      ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+      ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache, env.R2_BUCKET, ctx));
     }
 
     // Parse requested byte range (supports open-ended, sub-slices, and suffix ranges)
@@ -618,13 +701,13 @@ export default {
         const suffixLength = parseInt(suffixMatch[1], 10);
         if (!totalSize) {
           // Discover totalSize by querying chunk 0
-          const chunk0 = await fetchAndCacheChunk(fileId, 0, FIRST_CHUNK_SIZE - 1, clientEmail, env.GOOGLE_PRIVATE_KEY, cache);
+          const chunk0 = await fetchAndCacheChunk(fileId, 0, FIRST_CHUNK_SIZE - 1, clientEmail, env.GOOGLE_PRIVATE_KEY, cache, false, env.R2_BUCKET, ctx);
           totalSize = chunk0?.totalSize || (await getFileSize(fileId, cache)) || 0;
           if (totalSize > 0) {
             setFileSize(fileId, totalSize, cache, ctx);
             if (!tailPrewarmDispatched.has(fileId)) {
               tailPrewarmDispatched.add(fileId);
-              ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+              ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache, env.R2_BUCKET, ctx));
             }
           }
         }
@@ -701,7 +784,7 @@ export default {
             setFileSize(fileId, totalSize, cache, ctx);
             if (!tailPrewarmDispatched.has(fileId)) {
               tailPrewarmDispatched.add(fileId);
-              ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+              ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache, env.R2_BUCKET, ctx));
             }
           }
           finalCacheStatus = cached.headers.get('X-Prefetched') === 'true' ? 'PREFETCH' : 'HIT';
@@ -712,7 +795,7 @@ export default {
 
       if (!chunkData) {
         // Parallel origin fetch: chunk N and read-ahead chunks concurrently
-        const readAheadPromise = triggerReadAhead(fileId, startChunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY);
+        const readAheadPromise = triggerReadAhead(fileId, startChunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, env.R2_BUCKET, ctx);
         ctx.waitUntil(readAheadPromise);
 
         const fetchRes = await fetchAndCacheChunk(
@@ -722,7 +805,9 @@ export default {
           clientEmail,
           env.GOOGLE_PRIVATE_KEY,
           cache,
-          false
+          false,
+          env.R2_BUCKET,
+          ctx
         );
 
         if (!fetchRes || !fetchRes.data) {
@@ -745,11 +830,11 @@ export default {
           setFileSize(fileId, totalSize, cache, ctx);
           if (!tailPrewarmDispatched.has(fileId)) {
             tailPrewarmDispatched.add(fileId);
-            ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+            ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache, env.R2_BUCKET, ctx));
           }
         }
       } else {
-        ctx.waitUntil(triggerReadAhead(fileId, startChunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY));
+        ctx.waitUntil(triggerReadAhead(fileId, startChunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, env.R2_BUCKET, ctx));
       }
 
       if (!totalSize) {
@@ -764,11 +849,11 @@ export default {
       const chunkPromises = [];
       for (let idx = startChunkIndex; idx <= endChunkIndex; idx++) {
         const b = getChunkBounds(idx);
-        chunkPromises.push(fetchAndCacheChunk(fileId, b.start, b.end, clientEmail, env.GOOGLE_PRIVATE_KEY, cache, false));
+        chunkPromises.push(fetchAndCacheChunk(fileId, b.start, b.end, clientEmail, env.GOOGLE_PRIVATE_KEY, cache, false, env.R2_BUCKET, ctx));
       }
 
       // Also trigger read-ahead beyond endChunkIndex
-      ctx.waitUntil(triggerReadAhead(fileId, endChunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY));
+      ctx.waitUntil(triggerReadAhead(fileId, endChunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, env.R2_BUCKET, ctx));
 
       const chunkResults = await Promise.all(chunkPromises);
       const totalRequestedBytes = Math.max(0, actualEnd - actualStart + 1);
@@ -810,7 +895,7 @@ export default {
           setFileSize(fileId, totalSize, cache, ctx);
           if (!tailPrewarmDispatched.has(fileId)) {
             tailPrewarmDispatched.add(fileId);
-            ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache));
+            ctx.waitUntil(triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache, env.R2_BUCKET, ctx));
           }
         }
       }
@@ -862,7 +947,7 @@ export default {
 
     // Respect Drive API quotas with sequential rate-limited warming
     for (const fileId of fileIds) {
-      await warmFile(fileId, env);
+      await warmFile(fileId, env, caches.default, ctx);
       // Small pause between files to prevent bursts and stay well within Drive rate limits
       await new Promise(resolve => setTimeout(resolve, 300));
     }
