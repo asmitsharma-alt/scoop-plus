@@ -548,7 +548,7 @@ export default function App() {
                 Complete TV Series Catalog
               </h1>
               <p className="text-sm text-slate-400 mt-1">
-                Over 3,500 episodes across Pokémon, Doraemon, Shin-chan, Oggy, and Chhota Bheem.
+                Over 3,800 episodes across Pokémon, Doraemon, Shin-chan, Ben 10, Oggy, and Chhota Bheem.
               </p>
             </div>
 

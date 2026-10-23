@@ -110,10 +110,28 @@ export class CatalogService {
     if (isInitialized) return;
     isInitialized = true;
 
-    // 1. Try to hydrate from IndexedDB cache
+    // 1. Hydrate from IndexedDB cache ONLY if cache is newer or has more content than bundled rawCatalog
     try {
       const cached = await CatalogCache.getCachedCatalog();
-      if (cached && cached.franchises && cached.franchises.length > 0) {
+      const bundled = rawCatalog as unknown as FullCatalog;
+
+      const bundledEpisodes = bundled.totalEpisodes || 0;
+      const cachedEpisodes = cached?.totalEpisodes || 0;
+      const bundledFranchises = bundled.franchises?.length || 0;
+      const cachedFranchises = cached?.franchises?.length || 0;
+
+      const isBundledNewer = !cached || 
+        bundledEpisodes > cachedEpisodes || 
+        bundledFranchises > cachedFranchises || 
+        (bundled.version && cached.version && bundled.version > cached.version);
+
+      if (isBundledNewer) {
+        console.log(`[AutoCatalog] Bundled catalog (v${bundled.version}, ${bundledEpisodes} episodes, ${bundledFranchises} franchises) is newer than cache. Upgrading IndexedDB...`);
+        activeCatalog = bundled;
+        await CatalogCache.setCachedCatalog(bundled);
+        CatalogCache.setLocalCatalogVersion(bundled.version);
+        this.notifyListeners();
+      } else if (cached && cached.franchises && cached.franchises.length > 0) {
         activeCatalog = cached;
         this.notifyListeners();
         console.log(`[AutoCatalog] Hydrated from IndexedDB cache (v${cached.version || 'unknown'}) with ${cached.totalEpisodes} episodes.`);
