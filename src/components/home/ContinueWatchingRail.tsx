@@ -2,6 +2,7 @@ import React from 'react';
 import { History, Play, X, Clock } from 'lucide-react';
 import { ContinueWatchingItem } from '../../types/media';
 import { getTmdbImageUrl } from '../../services/tmdb';
+import { prewarmStreamByFileId } from '../../services/streamPrewarm';
 
 interface ContinueWatchingRailProps {
   items: ContinueWatchingItem[];
@@ -42,6 +43,8 @@ export const ContinueWatchingRail: React.FC<ContinueWatchingRailProps> = ({
             <div
               key={item.id}
               onClick={() => onResume(item)}
+              onMouseEnter={() => prewarmStreamByFileId(item.id)}
+              onTouchStart={() => prewarmStreamByFileId(item.id)}
               className="group relative w-[240px] sm:w-[280px] shrink-0 bg-[#121622] rounded-2xl border-2 border-black shadow-[3px_3px_0px_#000] hover:shadow-[5px_5px_0px_#000] hover:translate-x-[-2px] hover:translate-y-[-2px] hover:border-white/40 transition-all cursor-pointer overflow-hidden select-none"
             >
               {/* 16:9 Thumbnail */}

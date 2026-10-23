@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { CatalogFranchise, CatalogEpisode } from '../../types/media';
 import { getTmdbImageUrl } from '../../services/tmdb';
+import { prewarmStreamByFileId } from '../../services/streamPrewarm';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 
@@ -40,6 +41,13 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
     if (!franchise) return null;
     return franchise.seasons.find(s => s.seasonNumber === selectedSeasonNumber) || franchise.seasons[0];
   }, [franchise, selectedSeasonNumber]);
+
+  // Pre-warm lead chunk for episode 1 as soon as modal opens
+  useEffect(() => {
+    if (currentSeason?.episodes[0]?.fileId) {
+      prewarmStreamByFileId(currentSeason.episodes[0].fileId);
+    }
+  }, [currentSeason]);
 
   // Filter episodes by search
   const filteredEpisodes = useMemo(() => {
@@ -175,6 +183,8 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
                     variant="lime"
                     size="md"
                     leftIcon={<Play className="w-4 h-4 fill-black" />}
+                    onMouseEnter={() => prewarmStreamByFileId(currentSeason?.episodes[0]?.fileId)}
+                    onTouchStart={() => prewarmStreamByFileId(currentSeason?.episodes[0]?.fileId)}
                     onClick={() => {
                       if (currentSeason?.episodes[0]) {
                         onPlayEpisode(franchise, currentSeason.episodes[0]);
@@ -273,6 +283,8 @@ export const FranchiseModal: React.FC<FranchiseModalProps> = ({
                       <div
                         key={ep.id}
                         onClick={() => onPlayEpisode(franchise, ep)}
+                        onMouseEnter={() => prewarmStreamByFileId(ep.fileId)}
+                        onTouchStart={() => prewarmStreamByFileId(ep.fileId)}
                         className="group flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#141824] hover:bg-[#1d2334] border-2 border-black shadow-[2px_2px_0px_#000] hover:shadow-[3px_3px_0px_#000] transition-all cursor-pointer"
                       >
                         <div className="flex items-center gap-3 truncate min-w-0 flex-1">

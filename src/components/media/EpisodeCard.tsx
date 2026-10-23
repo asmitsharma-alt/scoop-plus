@@ -2,6 +2,7 @@ import React from 'react';
 import { Play } from 'lucide-react';
 import { CatalogEpisode, CatalogFranchise } from '../../types/media';
 import { getTmdbImageUrl } from '../../services/tmdb';
+import { prewarmStreamByFileId } from '../../services/streamPrewarm';
 
 interface EpisodeCardProps {
   episode: CatalogEpisode;
@@ -34,6 +35,8 @@ export const EpisodeCard: React.FC<EpisodeCardProps> = ({
     return (
       <div
         onClick={() => onPlay(franchise, episode)}
+        onMouseEnter={() => prewarmStreamByFileId(episode.fileId)}
+        onTouchStart={() => prewarmStreamByFileId(episode.fileId)}
         className="group shrink-0 w-48 sm:w-56 rounded-2xl bg-[#141824] border-2 border-black shadow-[4px_4px_0px_#000] hover:shadow-[6px_6px_0px_#CCFF00] hover:-translate-y-1 transition-all duration-200 overflow-hidden cursor-pointer flex flex-col justify-between"
       >
         {/* Uncropped Theatrical Movie Poster in True 2:3 Aspect Ratio */}
@@ -82,6 +85,8 @@ export const EpisodeCard: React.FC<EpisodeCardProps> = ({
   return (
     <div
       onClick={() => onPlay(franchise, episode)}
+      onMouseEnter={() => prewarmStreamByFileId(episode.fileId)}
+      onTouchStart={() => prewarmStreamByFileId(episode.fileId)}
       className="group shrink-0 w-60 sm:w-64 rounded-2xl bg-[#141824] border-2 border-black shadow-[4px_4px_0px_#000] hover:shadow-[6px_6px_0px_#000] hover:-translate-y-1 transition-all duration-200 overflow-hidden cursor-pointer flex flex-col justify-between"
     >
       {/* Thumbnail Aspect 16:9 */}

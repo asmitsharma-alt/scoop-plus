@@ -16,6 +16,7 @@ import { StorageService } from './services/storage';
 import { CatalogService } from './services/catalogService';
 import { useCatalog } from './hooks/useCatalog';
 import { getPlayableAssetForTitle } from './data/mediaCatalog';
+import { prewarmStreamByFileId, prewarmStreamUrl } from './services/streamPrewarm';
 
 // UI & Layout Components
 import { Navbar, NavRoute } from './components/layout/Navbar';
@@ -183,6 +184,20 @@ export default function App() {
       console.warn('URL sync error:', err);
     }
   }, [activePlayerAsset]);
+
+  // 1d. Background predictive pre-warm of featured hero episode on home page
+  useEffect(() => {
+    if (currentRoute === 'home' && featuredHero?.episode) {
+      const timer = setTimeout(() => {
+        if (featuredHero.episode.fileId) {
+          prewarmStreamByFileId(featuredHero.episode.fileId);
+        } else if (featuredHero.episode.streamUrl) {
+          prewarmStreamUrl(featuredHero.episode.streamUrl);
+        }
+      }, 2500);
+      return () => clearTimeout(timer);
+    }
+  }, [currentRoute, featuredHero?.episode?.fileId, featuredHero?.episode?.streamUrl]);
 
   // 2. Play Franchise from Start
   const handlePlayFranchiseStart = (franchise: CatalogFranchise) => {
@@ -358,6 +373,13 @@ export default function App() {
                 onWatchTrailer={() => handleWatchTrailer(featuredHero.franchise)}
                 isInWatchlist={watchlistIds.has(featuredHero.franchise.tmdbId)}
                 onToggleWatchlist={() => handleToggleWatchlistFranchise(featuredHero.franchise)}
+                onPrewarm={() => {
+                  if (featuredHero?.episode?.fileId) {
+                    prewarmStreamByFileId(featuredHero.episode.fileId);
+                  } else if (featuredHero?.episode?.streamUrl) {
+                    prewarmStreamUrl(featuredHero.episode.streamUrl);
+                  }
+                }}
               />
             </div>
 

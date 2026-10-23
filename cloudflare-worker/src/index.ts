@@ -17,8 +17,20 @@ export interface Env {
   GOOGLE_PRIVATE_KEY?: string;
 }
 
-// 2 MB chunk size: optimal for low latency, fast edge caching, and memory safety
+// 2 MB chunk size for steady playback, with a 1 MB fast lead chunk for sub-second startup
 const CHUNK_SIZE = 2 * 1024 * 1024;
+const FIRST_CHUNK_SIZE = 1 * 1024 * 1024;
+
+function getChunkBounds(reqStart: number): { chunkStart: number; chunkEnd: number; chunkIndex: number } {
+  if (reqStart < FIRST_CHUNK_SIZE) {
+    return { chunkStart: 0, chunkEnd: FIRST_CHUNK_SIZE - 1, chunkIndex: 0 };
+  }
+  const subOffset = reqStart - FIRST_CHUNK_SIZE;
+  const subIndex = Math.floor(subOffset / CHUNK_SIZE);
+  const chunkStart = FIRST_CHUNK_SIZE + subIndex * CHUNK_SIZE;
+  const chunkEnd = chunkStart + CHUNK_SIZE - 1;
+  return { chunkStart, chunkEnd, chunkIndex: subIndex + 1 };
+}
 
 // Global cached OAuth token
 let cachedToken: { token: string; expiresAt: number } | null = null;
@@ -117,7 +129,43 @@ async function fetchChunkFromDrive(
 ): Promise<FetchDriveResult> {
   const rangeHeader = `bytes=${start}-${end}`;
 
-  // 1. Try Direct Google Drive usercontent endpoint
+  // 1. Primary High-Speed Path: Authenticated Google Drive API v3 (Direct binary stream, zero HTML virus-warning redirects)
+  if (clientEmail && privateKey) {
+    try {
+      const accessToken = await getGoogleAccessToken(clientEmail, privateKey);
+      const apiHeaders = new Headers();
+      apiHeaders.set('Authorization', `Bearer ${accessToken}`);
+      apiHeaders.set('Range', rangeHeader);
+
+      const apiRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`,
+        {
+          method: 'GET',
+          headers: apiHeaders
+        }
+      );
+
+      if (apiRes.status === 200 || apiRes.status === 206) {
+        const contentRange = apiRes.headers.get('Content-Range');
+        let totalSize: number | undefined;
+        if (contentRange) {
+          const m = contentRange.match(/\/(\d+|\*)/);
+          if (m && m[1] !== '*') totalSize = parseInt(m[1], 10);
+        }
+        const data = await apiRes.arrayBuffer();
+        return {
+          status: 206,
+          data,
+          totalSize: totalSize || (start + data.byteLength),
+          contentType: apiRes.headers.get('Content-Type') || 'video/mp4'
+        };
+      }
+    } catch (authErr: any) {
+      console.warn('[Service Account API Error, falling back to direct]', authErr.message);
+    }
+  }
+
+  // 2. Fallback: Direct Google Drive usercontent endpoint
   const gdriveUrl = `https://drive.usercontent.google.com/download?id=${fileId}&export=download&confirm=t`;
   const reqHeaders = new Headers();
   reqHeaders.set('Range', rangeHeader);
@@ -150,42 +198,6 @@ async function fetchChunkFromDrive(
     }
   } catch (err: any) {
     console.warn('[Direct usercontent fetch failed]', err.message);
-  }
-
-  // 2. Fallback to Google Drive API v3 (Service Account)
-  if (clientEmail && privateKey) {
-    try {
-      const accessToken = await getGoogleAccessToken(clientEmail, privateKey);
-      const apiHeaders = new Headers();
-      apiHeaders.set('Authorization', `Bearer ${accessToken}`);
-      apiHeaders.set('Range', rangeHeader);
-
-      const apiRes = await fetch(
-        `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`,
-        {
-          method: 'GET',
-          headers: apiHeaders
-        }
-      );
-
-      if (apiRes.status === 200 || apiRes.status === 206) {
-        const contentRange = apiRes.headers.get('Content-Range');
-        let totalSize: number | undefined;
-        if (contentRange) {
-          const m = contentRange.match(/\/(\d+|\*)/);
-          if (m && m[1] !== '*') totalSize = parseInt(m[1], 10);
-        }
-        const data = await apiRes.arrayBuffer();
-        return {
-          status: 206,
-          data,
-          totalSize: totalSize || (start + data.byteLength),
-          contentType: apiRes.headers.get('Content-Type') || 'video/mp4'
-        };
-      }
-    } catch (authErr: any) {
-      console.error('[Service Account Failover Error]', authErr);
-    }
   }
 
   return {
@@ -266,10 +278,8 @@ export default {
       }
     }
 
-    // Calculate aligned chunk bounds
-    const chunkIndex = Math.floor(reqStart / CHUNK_SIZE);
-    const chunkStart = chunkIndex * CHUNK_SIZE;
-    const chunkEnd = chunkStart + CHUNK_SIZE - 1;
+    // Calculate aligned chunk bounds with 1 MB fast lead chunk for sub-second startup
+    const { chunkStart, chunkEnd, chunkIndex } = getChunkBounds(reqStart);
 
     // Unique edge cache key for this exact chunk
     const cacheKeyUrl = `https://cinestream-cache.internal/chunk/${fileId}/${chunkStart}-${chunkEnd}`;
