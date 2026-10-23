@@ -839,36 +839,31 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
               <Settings className="w-4 h-4" />
             </button>
 
-            {/* Desktop Settings Popup */}
+            {/* Desktop Settings Popup (Small, sleek popover for desktop web) */}
             {showSettingsMenu && (
               <div 
                 onClick={(e) => e.stopPropagation()}
-                className="hidden md:flex flex-col absolute bottom-full right-0 mb-3 w-80 bg-[#121622]/98 backdrop-blur-2xl border-2 border-black rounded-2xl p-4 shadow-[4px_4px_0px_#000] z-50 animate-in fade-in zoom-in-95 duration-150 gap-3.5 text-slate-200 select-none"
+                className="hidden md:flex flex-col absolute bottom-full right-0 mb-2.5 w-56 bg-[#0f131f]/98 backdrop-blur-2xl border-2 border-black rounded-xl p-3 shadow-[4px_4px_0px_#000] z-50 animate-in fade-in zoom-in-95 duration-150 gap-2.5 text-slate-200 select-none"
               >
                 {/* Header */}
-                <div className="flex items-center justify-between pb-2 border-b border-white/10">
-                  <div className="flex items-center gap-2">
-                    <SlidersHorizontal className="w-4 h-4 text-[#CCFF00]" />
-                    <span className="font-mono text-xs uppercase font-black tracking-wider text-slate-200">
-                      Playback Settings
+                <div className="flex items-center justify-between pb-1.5 border-b border-white/10">
+                  <div className="flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-[#CCFF00]" />
+                    <span className="font-mono text-[11px] uppercase font-black tracking-wider text-slate-200">
+                      Settings
                     </span>
                   </div>
-                  <button 
-                    onClick={() => setShowSettingsMenu(false)}
-                    className="w-6 h-6 rounded-lg bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center text-slate-400 hover:text-white transition-all cursor-pointer"
-                    title="Close"
-                    aria-label="Close Settings Menu"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <span className="text-[10px] font-mono font-bold text-[#CCFF00]">
+                    {playbackSpeed === 1 ? '1x Normal' : `${playbackSpeed}x`}
+                  </span>
                 </div>
 
                 {/* Speed Selector */}
                 <div>
-                  <span className="text-[11px] font-mono uppercase font-black text-slate-400 block mb-1.5">
+                  <span className="text-[10px] font-mono uppercase font-black text-slate-400 block mb-1">
                     Playback Speed
                   </span>
-                  <div className="grid grid-cols-5 gap-1.5">
+                  <div className="grid grid-cols-5 gap-1">
                     {[0.75, 1, 1.25, 1.5, 2].map((spd) => (
                       <button
                         key={spd}
@@ -877,9 +872,9 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                           onSpeedChange(spd);
                           setShowSettingsMenu(false);
                         }}
-                        className={`py-1.5 rounded-xl font-mono text-xs font-bold cursor-pointer flex items-center justify-center border-2 transition-all ${
+                        className={`h-7 rounded-lg font-mono text-[11px] font-bold cursor-pointer flex items-center justify-center border transition-all ${
                           playbackSpeed === spd
-                            ? 'bg-[#CCFF00] text-black border-black font-black shadow-[2px_2px_0px_#000]'
+                            ? 'bg-[#CCFF00] text-black border-black font-black shadow-[1.5px_1.5px_0px_#000]'
                             : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border-white/10'
                         }`}
                       >
@@ -892,10 +887,10 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                 {/* Video Fit / Aspect Ratio Mode */}
                 {onScaleTypeChange && (
                   <div className="pt-2 border-t border-white/10">
-                    <span className="text-[11px] font-mono uppercase font-black text-slate-400 block mb-1.5">
-                      Video Display Mode
+                    <span className="text-[10px] font-mono uppercase font-black text-slate-400 block mb-1">
+                      Display Mode
                     </span>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-3 gap-1">
                       {[
                         { id: 'FIT', label: 'Fit' },
                         { id: 'FILL', label: 'Fill' },
@@ -907,13 +902,13 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                             desktopPlayer.triggerHaptic();
                             onScaleTypeChange(m.id);
                           }}
-                          className={`py-1.5 px-2 rounded-xl text-xs font-bold cursor-pointer flex items-center justify-center gap-1.5 border-2 transition-all ${
+                          className={`h-7 px-1 rounded-lg text-[10px] font-bold cursor-pointer flex items-center justify-center gap-1 border transition-all ${
                             scaleType === m.id
-                              ? 'bg-[#CCFF00] text-black border-black font-black shadow-[2px_2px_0px_#000]'
+                              ? 'bg-[#CCFF00] text-black border-black font-black shadow-[1.5px_1.5px_0px_#000]'
                               : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border-white/10'
                           }`}
                         >
-                          <Crop className="w-3.5 h-3.5" />
+                          <Crop className="w-3 h-3" />
                           <span>{m.label}</span>
                         </button>
                       ))}
@@ -924,10 +919,10 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                 {/* Audio Tracks (if multiple) */}
                 {audioTracks && audioTracks.length > 1 && (
                   <div className="pt-2 border-t border-white/10">
-                    <span className="text-[11px] font-mono uppercase font-black text-slate-400 block mb-1.5">
-                      Audio Track (Language)
+                    <span className="text-[10px] font-mono uppercase font-black text-slate-400 block mb-1">
+                      Audio Track
                     </span>
-                    <div className="flex flex-col gap-1 max-h-36 overflow-y-auto pr-0.5">
+                    <div className="flex flex-col gap-1 max-h-28 overflow-y-auto pr-0.5">
                       {audioTracks.map((trk) => (
                         <button
                           key={trk.index}
@@ -935,17 +930,17 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                             desktopPlayer.triggerHaptic('medium');
                             onAudioTrackChange?.(trk.index);
                           }}
-                          className={`min-h-[38px] px-3 py-1.5 rounded-xl flex items-center justify-between font-bold text-xs cursor-pointer border-2 transition-all ${
+                          className={`h-7 px-2 rounded-lg flex items-center justify-between font-bold text-[10px] cursor-pointer border transition-all ${
                             currentAudioTrack === trk.index
-                              ? 'bg-[#CCFF00] text-black border-black font-black shadow-[2px_2px_0px_#000]'
+                              ? 'bg-[#CCFF00] text-black border-black font-black shadow-[1.5px_1.5px_0px_#000]'
                               : 'bg-slate-800/80 hover:bg-slate-700 text-slate-200 border-white/10'
                           }`}
                         >
-                          <div className="flex items-center gap-2">
-                            <Languages className={`w-3.5 h-3.5 ${currentAudioTrack === trk.index ? 'text-black' : 'text-slate-400'}`} />
-                            <span>{trk.label}</span>
+                          <div className="flex items-center gap-1.5 truncate">
+                            <Languages className={`w-3 h-3 shrink-0 ${currentAudioTrack === trk.index ? 'text-black' : 'text-slate-400'}`} />
+                            <span className="truncate">{trk.label}</span>
                           </div>
-                          {currentAudioTrack === trk.index && <Check className="w-4 h-4 text-black stroke-[3]" />}
+                          {currentAudioTrack === trk.index && <Check className="w-3.5 h-3.5 text-black stroke-[3] shrink-0" />}
                         </button>
                       ))}
                     </div>
@@ -961,13 +956,13 @@ export const PlaybackControls: React.FC<PlaybackControlsProps> = ({
                         onOpenExternalPlayer();
                         setShowSettingsMenu(false);
                       }}
-                      className="w-full min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-[#CCFF00] hover:text-black hover:border-black border border-white/15 text-slate-200 font-bold text-xs cursor-pointer transition-all group/ext shadow-[2px_2px_0px_#000]"
+                      className="w-full h-7 flex items-center justify-between px-2 rounded-lg bg-slate-800/80 hover:bg-[#CCFF00] hover:text-black hover:border-black border border-white/15 text-slate-200 font-bold text-[10px] cursor-pointer transition-all group/ext shadow-[1.5px_1.5px_0px_#000]"
                     >
-                      <div className="flex items-center gap-2">
-                        <ExternalLink className="w-4 h-4 text-[#CCFF00] group-hover/ext:text-black transition-colors" />
-                        <span>Open in External Player (VLC)</span>
+                      <div className="flex items-center gap-1.5">
+                        <ExternalLink className="w-3 h-3 text-[#CCFF00] group-hover/ext:text-black transition-colors" />
+                        <span>External Player</span>
                       </div>
-                      <span className="font-mono text-[9px] text-slate-400 group-hover/ext:text-black font-black transition-colors">VLC / MX</span>
+                      <span className="font-mono text-[9px] text-slate-400 group-hover/ext:text-black font-black transition-colors">VLC</span>
                     </button>
                   </div>
                 )}

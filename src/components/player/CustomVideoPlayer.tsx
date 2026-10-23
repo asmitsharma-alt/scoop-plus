@@ -883,6 +883,12 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const handleVideoClick = (e: React.MouseEvent) => {
     e.stopPropagation();
 
+    // If any menu (settings, audio, subtitles) is open, clicking the video closes the menu instead of pausing playback
+    if (isMenuOpenRef.current) {
+      setIsMenuOpen(false);
+      return;
+    }
+
     // Ignore click immediately after toggling play (e.g. from overlay button dismissal)
     if (Date.now() - lastTogglePlayTimeRef.current < 400) {
       return;
