@@ -84,6 +84,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
   const [isLocked, setIsLocked] = useState(false);
   const [showUnlockButton, setShowUnlockButton] = useState(false);
   const [scaleType, setScaleType] = useState<string>('FIT');
+  const [hasFirstFrame, setHasFirstFrame] = useState<boolean>(false);
 
   // Subtitles
   const [currentSubtitle, setCurrentSubtitle] = useState<string | null>(null);
@@ -111,6 +112,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
     savedTimeRef.current = 0;
     savedPlayStateRef.current = true;
     tierPassesRef.current = 0;
+    setHasFirstFrame(false);
   }, [asset.id]);
 
   // Transparent Movie Title Logo treatment
@@ -555,6 +557,7 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
       }
       clearStallTimer();
       setIsBuffering(false);
+      setHasFirstFrame(true);
 
       if (video.videoWidth && video.videoHeight) {
         setAspectRatio(video.videoWidth / video.videoHeight);
@@ -1571,6 +1574,20 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
           : `fixed inset-0 z-50 ${isDesktop ? 'bg-transparent' : 'bg-black'} flex items-center justify-center`
       } ${!showControls && isPlaying ? 'cursor-none' : ''}`}
     >
+      {/* Poster-First Backdrop Overlay: Displayed until loadeddata / first frame, then smooth fade-out */}
+      <div
+        className={`absolute inset-0 z-10 transition-opacity duration-500 pointer-events-none flex items-center justify-center overflow-hidden bg-black ${
+          hasFirstFrame ? 'opacity-0' : 'opacity-100'
+        }`}
+      >
+        <img
+          src={getTmdbImageUrl(asset.backdropPath || asset.posterPath, 'w1280')}
+          alt={asset.title}
+          className="w-full h-full object-cover"
+        />
+        <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" />
+      </div>
+
       {/* Native HTML5 Video Element (Web fallback; bypassed in desktop mode) */}
       <video
         ref={videoRef}
@@ -1579,8 +1596,8 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         muted={isExternalAudioActive || isWasmAudioActive || isMuted}
         className={`w-full h-full ${
           scaleType === 'FILL' ? 'object-cover' : scaleType === '16:9' ? 'object-fill' : 'object-contain'
-        } cursor-pointer transition-all duration-150 ${
-          isDesktop ? 'opacity-0 pointer-events-none' : ''
+        } cursor-pointer transition-opacity duration-300 ${
+          isDesktop ? 'opacity-0 pointer-events-none' : hasFirstFrame ? 'opacity-100' : 'opacity-0'
         }`}
         onTimeUpdate={() => {
           if (videoRef.current) {
