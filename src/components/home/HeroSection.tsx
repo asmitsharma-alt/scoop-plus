@@ -10,7 +10,6 @@ interface HeroSectionProps {
   onWatchTrailer: (item: TmdbMediaItem) => void;
   isInWatchlist: boolean;
   onToggleWatchlist: (item: TmdbMediaItem) => void;
-  onPrewarm?: () => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
@@ -18,8 +17,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onPlay,
   onWatchTrailer,
   isInWatchlist,
-  onToggleWatchlist,
-  onPrewarm
+  onToggleWatchlist
 }) => {
   const title = item.title || item.name || 'Featured Title';
   const releaseDate = item.release_date || item.first_air_date || '';
@@ -90,8 +88,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             className="w-full sm:w-auto py-3 md:py-3.5"
             leftIcon={<Play className="w-5 h-5 fill-black" />}
             onClick={() => onPlay(item)}
-            onMouseEnter={onPrewarm}
-            onTouchStart={onPrewarm}
           >
             Play Now
           </Button>

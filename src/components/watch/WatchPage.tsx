@@ -14,7 +14,6 @@ import { getTmdbImageUrl } from '../../services/tmdb';
 import { CustomVideoPlayer } from '../player/CustomVideoPlayer';
 import { openInExternalPlayer } from '../../services/externalPlayerService';
 import { Badge } from '../ui/Badge';
-import { prewarmStreamByFileId, prewarmStreamUrl } from '../../services/streamPrewarm';
 
 interface WatchPageProps {
   asset: PlayableAsset;
@@ -78,20 +77,6 @@ export const WatchPage: React.FC<WatchPageProps> = ({
       asset.id
     );
   }, [franchise, asset.id, asset.seasonNumber, asset.episodeNumber]);
-
-  // Predictive pre-warming of next episode lead chunk
-  useEffect(() => {
-    if (!nextEpisodeData?.episode) return;
-    const ep = nextEpisodeData.episode;
-    const timer = setTimeout(() => {
-      if (ep.fileId) {
-        prewarmStreamByFileId(ep.fileId);
-      } else if (ep.streamUrl) {
-        prewarmStreamUrl(ep.streamUrl);
-      }
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, [nextEpisodeData?.episode?.fileId, nextEpisodeData?.episode?.streamUrl]);
 
   // Resolve Previous Episode
   const prevEpisodeData = useMemo(() => {
@@ -463,14 +448,6 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                       <button
                         key={ep.id}
                         onClick={() => franchise && onPlayEpisode(franchise, ep)}
-                        onMouseEnter={() => {
-                          if (ep.fileId) prewarmStreamByFileId(ep.fileId);
-                          else if (ep.streamUrl) prewarmStreamUrl(ep.streamUrl);
-                        }}
-                        onTouchStart={() => {
-                          if (ep.fileId) prewarmStreamByFileId(ep.fileId);
-                          else if (ep.streamUrl) prewarmStreamUrl(ep.streamUrl);
-                        }}
                         className={`w-full text-left p-2.5 sm:p-3 rounded-2xl border-2 transition-all flex items-center justify-between gap-3 cursor-pointer ${
                           isCurrent
                             ? 'bg-[#182030] border-[#CCFF00] shadow-[3px_3px_0px_#CCFF00]'
