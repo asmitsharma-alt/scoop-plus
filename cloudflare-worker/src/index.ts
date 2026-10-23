@@ -15,6 +15,7 @@ export interface Env {
   GOOGLE_CLIENT_EMAIL?: string;
   GOOGLE_SERVICE_ACCOUNT_EMAIL?: string;
   GOOGLE_PRIVATE_KEY?: string;
+  POPULAR_FILE_IDS?: string;
 }
 
 // Chunk sizing constants:
@@ -460,6 +461,37 @@ async function triggerReadAhead(
   await Promise.all(fetchTasks);
 }
 
+async function warmFile(
+  fileId: string,
+  env: Env,
+  cache: Cache = caches.default
+): Promise<{ success: boolean; fileId: string; totalSize?: number }> {
+  const clientEmail = env.GOOGLE_CLIENT_EMAIL || env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  try {
+    // 1. Fetch & cache chunk 0 (512 KB)
+    const chunk0 = await fetchAndCacheChunk(
+      fileId,
+      0,
+      FIRST_CHUNK_SIZE - 1,
+      clientEmail,
+      env.GOOGLE_PRIVATE_KEY,
+      cache
+    );
+
+    let totalSize = chunk0?.totalSize || (await getFileSize(fileId, cache));
+    if (totalSize && totalSize > 0) {
+      setFileSize(fileId, totalSize, cache);
+      // 2. Fetch & cache tail chunk where moov frequently sits
+      await triggerTailCache(fileId, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY, cache);
+    }
+
+    return { success: !!chunk0, fileId, totalSize };
+  } catch (err) {
+    console.warn(`[warmFile failed for ${fileId}]`, err);
+    return { success: false, fileId };
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -483,12 +515,43 @@ export default {
         status: 'ok',
         service: 'SCOOP+ Cloudflare Edge Chunk-Caching Proxy',
         authConfigured: !!((env.GOOGLE_CLIENT_EMAIL || env.GOOGLE_SERVICE_ACCOUNT_EMAIL) && env.GOOGLE_PRIVATE_KEY),
-        chunkSizeMB: (CHUNK_SIZE / (1024 * 1024)).toFixed(1),
+        firstChunkKB: FIRST_CHUNK_SIZE / 1024,
+        standardChunkMB: (STANDARD_CHUNK_SIZE / (1024 * 1024)).toFixed(1),
         timestamp: new Date().toISOString()
       }), {
         headers: {
           'Content-Type': 'application/json',
           'Access-Control-Allow-Origin': '*'
+        }
+      });
+    }
+
+    // 3. /warm endpoint for instant pre-warming (chunk 0 + tail)
+    if (url.pathname === '/warm') {
+      const targetId = url.searchParams.get('id') || url.searchParams.get('fileId');
+      if (!targetId) {
+        return new Response(JSON.stringify({ error: 'Missing file id. Use /warm?id=GOOGLE_DRIVE_FILE_ID' }), {
+          status: 400,
+          headers: {
+            'Content-Type': 'application/json',
+            'Access-Control-Allow-Origin': requestOrigin || '*'
+          }
+        });
+      }
+
+      const warmResult = await warmFile(targetId, env, cache);
+      return new Response(JSON.stringify({
+        status: warmResult.success ? 'warmed' : 'failed',
+        fileId: targetId,
+        totalSize: warmResult.totalSize,
+        timestamp: new Date().toISOString()
+      }), {
+        status: warmResult.success ? 200 : 502,
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': requestOrigin || '*',
+          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Cache-Control': 'no-cache'
         }
       });
     }
@@ -748,5 +811,29 @@ export default {
       status: 206,
       headers: responseHeaders
     });
+  },
+
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const rawList = env.POPULAR_FILE_IDS || '';
+    const fileIds = rawList
+      .split(',')
+      .map(id => id.trim())
+      .filter(Boolean);
+
+    if (fileIds.length === 0) {
+      console.log('[Scheduled Warm] No popular file IDs configured in env.POPULAR_FILE_IDS');
+      return;
+    }
+
+    console.log(`[Scheduled Warm] Warming ${fileIds.length} popular files...`);
+
+    // Respect Drive API quotas with sequential rate-limited warming
+    for (const fileId of fileIds) {
+      await warmFile(fileId, env);
+      // Small pause between files to prevent bursts and stay well within Drive rate limits
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+
+    console.log('[Scheduled Warm] Completed warming popular file set');
   }
 };

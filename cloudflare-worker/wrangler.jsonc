@@ -6,5 +6,8 @@
   "account_id": "347d6c9d6fe2b9db171c5a74643245e6",
   "observability": {
     "enabled": true
+  },
+  "triggers": {
+    "crons": ["0 */6 * * *"]
   }
 }
