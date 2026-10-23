@@ -1,11 +1,12 @@
 import { Input, ALL_FORMATS, UrlSource, AudioBufferSink, InputAudioTrack, WrappedAudioBuffer } from 'mediabunny';
-import { registerAc3Decoder } from '@mediabunny/ac3';
+import { setCachedCodecInfo } from './codecCacheService';
 
-// Ensure AC-3 and E-AC-3 decoders are registered once
+// Ensure AC-3 and E-AC-3 decoders are registered once (lazy-loaded on demand only)
 let ac3DecoderRegistered = false;
-export function ensureAc3DecoderRegistered() {
+export async function ensureAc3DecoderRegistered(): Promise<void> {
   if (!ac3DecoderRegistered) {
     try {
+      const { registerAc3Decoder } = await import('@mediabunny/ac3');
       registerAc3Decoder();
       ac3DecoderRegistered = true;
     } catch (e) {
@@ -112,10 +113,10 @@ export class WasmAudioBridge {
 
   public static async probeAndCreate(
     video: HTMLVideoElement,
-    streamUrl: string
+    streamUrl: string,
+    fileId?: string
   ): Promise<WasmAudioBridge | null> {
     try {
-      ensureAc3DecoderRegistered();
       const source = new UrlSource(streamUrl, {
         maxCacheSize: 128 * 1024 * 1024 // 128 MiB memory cache to prevent duplicate range fetches
       });
@@ -127,6 +128,9 @@ export class WasmAudioBridge {
       const audioTracks = await input.getAudioTracks();
       if (!audioTracks || audioTracks.length === 0) {
         input.dispose();
+        if (fileId) {
+          setCachedCodecInfo(fileId, { hasDolby: false, tracks: [] });
+        }
         return null;
       }
 
@@ -166,11 +170,21 @@ export class WasmAudioBridge {
         });
       }
 
+      // Persist detected codec and tracks in IndexedDB for 0ms repeat plays
+      if (fileId) {
+        setCachedCodecInfo(fileId, { hasDolby: hasDolbyCodec, tracks: trackInfos });
+      }
+
       // Activate if file has Dolby AC-3/E-AC-3 OR multiple audio tracks (for in-browser track switching)
       const shouldActivate = hasDolbyCodec || trackInfos.length > 1;
       if (!shouldActivate) {
         input.dispose();
         return null;
+      }
+
+      // Lazy-load the heavy WASM AC-3 decoder binary only if Dolby is actually present
+      if (hasDolbyCodec) {
+        await ensureAc3DecoderRegistered();
       }
 
       return new WasmAudioBridge(video, input, audioTracks, trackInfos);

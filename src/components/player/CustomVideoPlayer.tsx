@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { PlayableAsset, CatalogEpisode } from '../../types/media';
 import { warmNextEpisode } from '../../services/edgeWarmingService';
+import { getCachedCodecInfo } from '../../services/codecCacheService';
 import { PlaybackControls } from './PlaybackControls';
 import { openInExternalPlayer } from '../../services/externalPlayerService';
 import { StorageService } from '../../services/storage';
@@ -668,17 +669,32 @@ export const CustomVideoPlayer: React.FC<CustomVideoPlayerProps> = ({
         onError();
       }
     } else {
-      // Direct MP4
+      // Direct MP4 - Extract fileId for IndexedDB codec cache lookup
+      const effectiveFileId = asset.fileId || (streamUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/)?.[1]) || asset.id;
+
       video.src = streamUrl;
       video.muted = isExternalAudioActive || isMuted;
       video.volume = volume;
 
-      // Probe and activate WASM Audio Bridge for Dolby AC-3 / E-AC-3 or multi-audio MP4 streams
+      // Non-blocking audio probe in background; lazy-load WASM only if AC-3 is detected
       (async () => {
         try {
+          // Check IndexedDB codec cache: skip probe entirely on repeat plays of standard AAC
+          const cached = await getCachedCodecInfo(effectiveFileId);
+          if (cached) {
+            if (!cached.hasDolby && cached.tracks.length <= 1) {
+              // Standard AAC single-track: skip probe completely, video plays unmuted natively
+              return;
+            }
+            if (cached.hasDolby && videoRef.current) {
+              // AC-3 detected: mute native video until bridge is ready
+              videoRef.current.muted = true;
+            }
+          }
+
           const { WasmAudioBridge } = await import('../../services/wasmAudioBridge');
           if (!isCurrentStream || !videoRef.current) return;
-          const bridge = await WasmAudioBridge.probeAndCreate(videoRef.current, streamUrl);
+          const bridge = await WasmAudioBridge.probeAndCreate(videoRef.current, streamUrl, effectiveFileId);
           if (!isCurrentStream || !bridge) return;
 
           wasmBridgeRef.current = bridge;
