@@ -116,7 +116,9 @@ export class WasmAudioBridge {
   ): Promise<WasmAudioBridge | null> {
     try {
       ensureAc3DecoderRegistered();
-      const source = new UrlSource(streamUrl);
+      const source = new UrlSource(streamUrl, {
+        maxCacheSize: 128 * 1024 * 1024 // 128 MiB memory cache to prevent duplicate range fetches
+      });
       const input = new Input({
         source,
         formats: ALL_FORMATS
@@ -288,10 +290,16 @@ export class WasmAudioBridge {
 
   private handleWaiting = () => {
     this.isBuffering = true;
+    if (this.audioCtx && this.audioCtx.state === 'running') {
+      this.audioCtx.suspend().catch(() => {});
+    }
   };
 
   private handlePlaying = () => {
     this.isBuffering = false;
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(() => {});
+    }
   };
 
   private stopActiveNodes(): void {
@@ -336,12 +344,12 @@ export class WasmAudioBridge {
           await sleep(50);
         }
 
-        // Throttle decoding if we are more than 2.5 seconds ahead of video.currentTime
+        // Throttle decoding if we have buffered 6.0 seconds ahead of video.currentTime
         while (
           !this.destroyed &&
           this.generationId === gen &&
           !this.video.paused &&
-          wrapped.timestamp > this.video.currentTime + 2.5
+          wrapped.timestamp > this.video.currentTime + 6.0
         ) {
           await sleep(100);
         }
