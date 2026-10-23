@@ -661,6 +661,21 @@ export class CatalogService {
       });
     }
 
+    // 3. Fallback: Archive.org Fast CDN Stream
+    if (
+      episode.directStreamUrl && 
+      episode.directStreamUrl.startsWith('http') && 
+      !episode.directStreamUrl.includes('cinestream-proxy') && 
+      !episode.directStreamUrl.includes('drive.google.com')
+    ) {
+      sources.push({
+        url: episode.directStreamUrl,
+        type: 'mp4' as const,
+        quality: 'Archive.org Fast CDN (Fallback)',
+        isAuthorized: true
+      });
+    }
+
     // Do not return unplayable assets
     if (sources.length === 0) {
       return null;
@@ -783,6 +798,7 @@ export class CatalogService {
     const chhotaBheem = this.getFranchiseById('chhotabheem');
     const doraemonTv = this.getFranchiseById('doraemon');
     const ben10 = this.getFranchiseById('ben10');
+    const luckyman = this.getFranchiseById('luckyman');
 
     return {
       doraemonMovies: doraemonMovies?.seasons[0]?.episodes || [],
@@ -795,7 +811,8 @@ export class CatalogService {
       bheemMovies: chhotaBheem?.seasons.find(s => s.isMovie || s.name.includes('Movies'))?.episodes || [],
       bheemTv: chhotaBheem?.seasons.find(s => !s.isMovie && !s.name.includes('Movies'))?.episodes || [],
       doraemonSeason1: doraemonTv?.seasons.find(s => s.seasonNumber === 1)?.episodes || [],
-      ben10Season1: ben10?.seasons.find(s => s.seasonNumber === 1)?.episodes || []
+      ben10Season1: ben10?.seasons.find(s => s.seasonNumber === 1)?.episodes || [],
+      luckymanSeason1: luckyman?.seasons.find(s => s.seasonNumber === 1)?.episodes || []
     };
   }
 

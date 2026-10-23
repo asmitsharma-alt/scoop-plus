@@ -288,6 +288,7 @@ export default function App() {
   const oggyFranchise = franchises.find(f => f.id === 'oggy') || franchises[0];
   const bheemFranchise = franchises.find(f => f.id === 'chhotabheem') || franchises[0];
   const ben10Franchise = franchises.find(f => f.id === 'ben10') || franchises[0];
+  const luckymanFranchise = franchises.find(f => f.id === 'luckyman');
 
   return (
     <div className="min-h-screen bg-[#0a0b0f] text-slate-100 flex flex-col font-sans selection:bg-[#CCFF00] selection:text-black">
@@ -482,6 +483,20 @@ export default function App() {
                 franchise={ben10Franchise}
                 onPlayEpisode={handlePlayEpisode}
                 onViewAll={() => setSelectedFranchise(ben10Franchise)}
+              />
+            )}
+
+            {/* Rail 9: Lucky Man Official Hindi Dub */}
+            {curatedRails.luckymanSeason1 && curatedRails.luckymanSeason1.length > 0 && luckymanFranchise && (
+              <EpisodeRail
+                title="Lucky Man: Super Luck Hero"
+                badgeText="SEASON 01 • 50 EPISODES"
+                badgeColor="#FFE600"
+                icon={<Sparkles className="w-4 h-4 text-black" />}
+                episodes={curatedRails.luckymanSeason1}
+                franchise={luckymanFranchise}
+                onPlayEpisode={handlePlayEpisode}
+                onViewAll={() => setSelectedFranchise(luckymanFranchise)}
               />
             )}
           </>
