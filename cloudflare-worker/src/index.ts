@@ -26,6 +26,9 @@ let cachedToken: { token: string; expiresAt: number } | null = null;
 // In-memory total size cache for rapid metadata resolution
 const fileSizeCache = new Map<string, number>();
 
+// In-flight fetch deduplication map per isolate to prevent duplicate origin requests
+const inFlightFetches = new Map<string, Promise<{ data: ArrayBuffer; totalSize?: number; contentType?: string } | null>>();
+
 function base64UrlEncode(buffer: ArrayBuffer | Uint8Array): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
@@ -194,6 +197,118 @@ async function fetchChunkFromDrive(
   };
 }
 
+async function fetchAndCacheChunk(
+  fileId: string,
+  start: number,
+  end: number,
+  clientEmail?: string,
+  privateKey?: string,
+  cache?: Cache
+): Promise<{ data: ArrayBuffer; totalSize?: number; contentType?: string } | null> {
+  const cacheKeyUrl = `https://cinestream-cache.internal/chunk/${fileId}/${start}-${end}`;
+  const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });
+  const activeCache = cache || caches.default;
+
+  // Check if cached first
+  try {
+    const cached = await activeCache.match(cacheKey);
+    if (cached) {
+      const data = await cached.arrayBuffer();
+      const headerSize = cached.headers.get('X-Total-Size');
+      const totalSize = headerSize ? parseInt(headerSize, 10) : undefined;
+      return { data, totalSize };
+    }
+  } catch (e) {
+    console.warn('[Cache match error]', e);
+  }
+
+  // Check in-flight promise to dedupe simultaneous requests across the isolate
+  const existingPromise = inFlightFetches.get(cacheKeyUrl);
+  if (existingPromise) {
+    return existingPromise;
+  }
+
+  const fetchPromise = (async () => {
+    const driveResult = await fetchChunkFromDrive(fileId, start, end, clientEmail, privateKey);
+    if (!driveResult.data || driveResult.status >= 400) {
+      return null;
+    }
+
+    const chunkData = driveResult.data;
+    const totalSize = driveResult.totalSize;
+
+    // Cache the chunk for 7 days
+    try {
+      const toCache = new Response(chunkData, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'Cache-Control': 'public, max-age=604800, s-maxage=604800',
+          'X-Total-Size': totalSize ? totalSize.toString() : '',
+          'X-Chunk-Start': start.toString(),
+          'X-Chunk-End': (start + chunkData.byteLength - 1).toString()
+        }
+      });
+      await activeCache.put(cacheKey, toCache);
+    } catch (err) {
+      console.warn('[Cache put error in fetchAndCacheChunk]', err);
+    }
+
+    return {
+      data: chunkData,
+      totalSize,
+      contentType: driveResult.contentType
+    };
+  })();
+
+  inFlightFetches.set(cacheKeyUrl, fetchPromise);
+  try {
+    return await fetchPromise;
+  } finally {
+    inFlightFetches.delete(cacheKeyUrl);
+  }
+}
+
+async function triggerReadAhead(
+  fileId: string,
+  currentChunkIndex: number,
+  totalSize: number | undefined,
+  clientEmail?: string,
+  privateKey?: string
+): Promise<void> {
+  const cache = caches.default;
+  const targetIndices = [currentChunkIndex + 1, currentChunkIndex + 2];
+
+  for (const idx of targetIndices) {
+    const start = idx * CHUNK_SIZE;
+    const end = start + CHUNK_SIZE - 1;
+
+    // Skip if beyond known file end
+    if (totalSize && start >= totalSize) {
+      continue;
+    }
+
+    const cacheKeyUrl = `https://cinestream-cache.internal/chunk/${fileId}/${start}-${end}`;
+    const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });
+
+    // Skip if already in-flight
+    if (inFlightFetches.has(cacheKeyUrl)) {
+      continue;
+    }
+
+    // Skip if already cached
+    try {
+      const cached = await cache.match(cacheKey);
+      if (cached) {
+        continue;
+      }
+    } catch {}
+
+    // Fetch and cache in background
+    await fetchAndCacheChunk(fileId, start, end, clientEmail, privateKey, cache);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -295,22 +410,23 @@ export default {
       console.warn('[Cache match error]', e);
     }
 
-    // Step B: Cache MISS -> Fetch chunk from Google Drive
+    // Step B: Cache MISS -> Fetch chunk from Google Drive (deduplicated & cached)
     if (!chunkData) {
-      const driveResult = await fetchChunkFromDrive(
+      const fetchRes = await fetchAndCacheChunk(
         fileId,
         chunkStart,
         chunkEnd,
         clientEmail,
-        env.GOOGLE_PRIVATE_KEY
+        env.GOOGLE_PRIVATE_KEY,
+        cache
       );
 
-      if (!driveResult.data || driveResult.status >= 400) {
+      if (!fetchRes || !fetchRes.data) {
         return new Response(JSON.stringify({
-          error: driveResult.error || 'Failed to fetch video chunk from storage',
+          error: 'Failed to fetch video chunk from storage',
           fileId
         }), {
-          status: driveResult.status || 502,
+          status: 502,
           headers: {
             'Content-Type': 'application/json',
             'Access-Control-Allow-Origin': '*'
@@ -318,29 +434,15 @@ export default {
         });
       }
 
-      chunkData = driveResult.data;
-      if (driveResult.totalSize) {
-        totalSize = driveResult.totalSize;
+      chunkData = fetchRes.data;
+      if (fetchRes.totalSize) {
+        totalSize = fetchRes.totalSize;
         fileSizeCache.set(fileId, totalSize);
       }
-
-      // Store in Cloudflare Edge Cache for 7 days (as a status 200 response for Cache API compatibility)
-      try {
-        const toCache = new Response(chunkData, {
-          status: 200,
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'Cache-Control': 'public, max-age=604800, s-maxage=604800',
-            'X-Total-Size': totalSize.toString(),
-            'X-Chunk-Start': chunkStart.toString(),
-            'X-Chunk-End': (chunkStart + chunkData.byteLength - 1).toString()
-          }
-        });
-        ctx.waitUntil(cache.put(cacheKey, toCache));
-      } catch (cacheErr) {
-        console.warn('[Cache put error]', cacheErr);
-      }
     }
+
+    // Step B.2: Trigger asynchronous read-ahead for chunk N+1 and N+2
+    ctx.waitUntil(triggerReadAhead(fileId, chunkIndex, totalSize, clientEmail, env.GOOGLE_PRIVATE_KEY));
 
     // If totalSize wasn't known, estimate from chunk
     if (!totalSize) {
